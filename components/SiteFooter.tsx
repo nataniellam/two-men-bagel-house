@@ -35,7 +35,7 @@ export default function SiteFooter() {
                 width={1665}
                 height={1050}
                 sizes="(min-width: 768px) 40vw, 90vw"
-                className="mx-auto w-full max-w-[460px]"
+                className="mx-auto hidden w-full max-w-[460px] md:block"
               />
             </div>
             <p className="mt-10 text-center text-s">© {new Date().getFullYear()} Two Men Bagel House. Made the hard way, still.</p>

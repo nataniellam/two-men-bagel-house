@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TMBH Punggol</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Rye&family=Archivo+Black&family=Space+Mono:wght@400;700&family=Permanent+Marker&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Loader -->
+  <div id="loader">
+    <div class="loader-inner">
+      <p class="loader-tag">Punggol</p>
+      <p class="loader-line">Toasting your bagels… <span id="pct">0</span>%</p>
+      <div class="loader-bar"><i id="bar"></i></div>
+      <button id="start" disabled>Start</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <header id="hud">
+    <span class="brand">TMBH <em>Punggol</em></span>
+    <nav>
+      <button data-go="menu">Menu</button>
+      <button data-go="order">Order</button>
+      <button data-go="about">About</button>
+    </nav>
+  </header>
+  <div id="zoom" aria-label="Zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
+  <p id="hint">Drag to look around · click the glowing bits</p>
+  <div id="tip"></div>
+
+  <!-- Content panels -->
+  <aside class="panel" id="panel-menu">
+    <button class="close" aria-label="Back">←  Back</button>
+    <h2>G.O.A.T<br />Greatest of all time</h2>
+    <p>The full board is up on the LED screen. Every bagel is made the hard way, since 2014.</p>
+    <ul class="cols">
+      <li>Luxe</li><li>Personal Best</li><li>Popeye's Fav.</li><li>Motherclucker</li>
+      <li>2BAC</li><li>Mars Yard</li><li>Avo BV%</li><li>Cow King</li>
+      <li>Sunday Best</li><li>Chickies</li><li>The Great Suisse</li><li>Pizza Hart</li>
+      <li>Falafel</li><li>Chicken</li>
+    </ul>
+  </aside>
+
+  <aside class="panel" id="panel-order">
+    <button class="close" aria-label="Back">←  Back</button>
+    <h2>Order here</h2>
+    <p>Build your own bagel or pick a G.O.A.T. Order at the counter, or online for free islandwide delivery.</p>
+    <p><b>Daily, 8am – 4pm</b><br />Last order 3.30pm</p>
+    <a class="cta" href="https://www.twomenbagels.com/order-now" target="_blank" rel="noopener">Order online →</a>
+  </aside>
+
+  <aside class="panel" id="panel-about">
+    <button class="close" aria-label="Back">←  Back</button>
+    <h2>Two Men<br />Bagel House</h2>
+    <p>Toastin' &amp; burnin' since 2014. This is the Punggol outlet, in Punggol Digital District.</p>
+    <p><b>98 Punggol Way #01-212</b><br />Singapore 829857</p>
+    <a class="cta" href="https://www.google.com/maps/search/?api=1&amp;query=98%20Punggol%20Way%20%2301-212%20Singapore%20829857" target="_blank" rel="noopener">Get directions →</a>
+  </aside>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -9,7 +9,8 @@ const pages: Record<string, { title: string; description: string; phase: string 
   community: { title: "Community", description: "Membership, news and events from Two Men Bagel House.", phase: "phase 4" },
   "join-us": { title: "Join Us", description: "Work at Two Men Bagel House.", phase: "phase 5" },
   ...Object.fromEntries(
-    outlets.map((o) => [
+    // Punggol has its own page (app/outlets/punggol) with the 3D kiosk
+    outlets.filter((o) => o.slug !== "punggol").map((o) => [
       `outlets/${o.slug}`,
       {
         title: o.name,
