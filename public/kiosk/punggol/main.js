@@ -652,7 +652,17 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const panels = document.querySelectorAll('.panel');
 const navBtns = document.querySelectorAll('#hud nav button');
 let current = null;
+// embedded in the website: the LED menu leads to the outlet's real menu page
+const MENU_PAGE = EMBED ? new URL('../../outlets/punggol/menu/', location.href).href : null;
+let leaving = false;
 function open(key) {
+  if (MENU_PAGE && key === 'menu') {
+    if (leaving) return;
+    leaving = true; tip.classList.remove('on'); hovered = null;
+    flyTo(V('menu'), 900);
+    setTimeout(() => { try { window.top.location.href = MENU_PAGE; } catch { location.href = MENU_PAGE; } }, 950);
+    return;
+  }
   current = key;
   panels.forEach((p) => p.classList.toggle('open', p.id === 'panel-' + key));
   navBtns.forEach((b) => b.classList.toggle('on', b.dataset.go === key));
@@ -661,6 +671,8 @@ function open(key) {
   panelShift(true);
   flyTo(V(key));
 }
+// coming back from the menu page (back button restores this page from cache)
+addEventListener('pageshow', (e) => { if (e.persisted && leaving) { leaving = false; flyTo(V('home'), 900); } });
 function close() {
   current = null;
   panels.forEach((p) => p.classList.remove('open'));
