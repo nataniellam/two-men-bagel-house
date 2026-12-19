@@ -641,7 +641,8 @@ let tween = null;
 const shift = { x: 0, y: 0, tx: 0, ty: 0 };
 function panelShift(on) {
   const mobile = innerWidth <= 640;
-  shift.tx = on && !mobile ? Math.min(420, innerWidth * 0.92) / 2 : 0;
+  const pw = (current && document.getElementById('panel-' + current)?.offsetWidth) || Math.min(420, innerWidth * 0.92);
+  shift.tx = on && !mobile ? pw / 2 : 0;
   shift.ty = on && mobile ? innerHeight * 0.27 : 0;
 }
 function flyTo(v, ms = 1400) {
@@ -652,17 +653,15 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const panels = document.querySelectorAll('.panel');
 const navBtns = document.querySelectorAll('#hud nav button');
 let current = null;
-// embedded in the website: the LED menu leads to the outlet's real menu page
+// embedded in the website: the menu panel shows the outlet's real menu page in a frame
+if (EMBED) {
+  const pm = document.getElementById('panel-menu');
+  pm.classList.add('framed');
+  pm.innerHTML = '<button class="close" aria-label="Back">←  Back</button><iframe title="Two Men Bagel House Punggol menu" loading="lazy"></iframe>';
+}
 const MENU_PAGE = EMBED ? new URL('../../outlets/punggol/menu/', location.href).href : null;
-let leaving = false;
 function open(key) {
-  if (MENU_PAGE && key === 'menu') {
-    if (leaving) return;
-    leaving = true; tip.classList.remove('on'); hovered = null;
-    flyTo(V('menu'), 900);
-    setTimeout(() => { try { window.top.location.href = MENU_PAGE; } catch { location.href = MENU_PAGE; } }, 950);
-    return;
-  }
+  if (MENU_PAGE && key === 'menu') { const f = document.querySelector('#panel-menu iframe'); if (!f.src) f.src = MENU_PAGE; }
   current = key;
   panels.forEach((p) => p.classList.toggle('open', p.id === 'panel-' + key));
   navBtns.forEach((b) => b.classList.toggle('on', b.dataset.go === key));
@@ -671,8 +670,6 @@ function open(key) {
   panelShift(true);
   flyTo(V(key));
 }
-// coming back from the menu page (back button restores this page from cache)
-addEventListener('pageshow', (e) => { if (e.persisted && leaving) { leaving = false; flyTo(V('home'), 900); } });
 function close() {
   current = null;
   panels.forEach((p) => p.classList.remove('open'));
@@ -759,7 +756,7 @@ let touched = false;
 controls.addEventListener('start', () => { touched = true; });
 
 // side panel: full G.O.A.T list with prices, from the same data as the screen
-document.querySelector('#panel-menu .cols').innerHTML = MENU.goat
+if (!EMBED) document.querySelector('#panel-menu .cols').innerHTML = MENU.goat
   .map((it) => `<li><span>${it.name}</span><b>${it.price}</b></li>`).join('');
 
 window.__k = { get screen() { return screen; }, THREE, scene, camera, controls, world, P, V, flyTo, get model() { return model; } };

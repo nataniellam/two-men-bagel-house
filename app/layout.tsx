@@ -26,8 +26,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en-SG" className={`${anton.variable} ${courierPrime.variable}`}>
+    <html lang="en-SG" className={`${anton.variable} ${courierPrime.variable}`} suppressHydrationWarning>
       <body className="pb-[calc(var(--bar-h)+env(safe-area-inset-bottom))] md:pb-0">
+        {/* Shown inside a frame (the Punggol kiosk's menu panel): page content only, no site chrome */}
+        <script dangerouslySetInnerHTML={{ __html: "if(self!==top)document.documentElement.classList.add('framed')" }} />
+        <style>{"html.framed body>header,html.framed body>nav,html.framed body>footer{display:none!important}html.framed body{padding-bottom:0!important;overflow-x:hidden}html.framed{font-size:clamp(11px,3.4vw,16px)}html.framed main .grid>*,html.framed main .flex>*{min-width:0}html.framed main{overflow-wrap:anywhere}"}</style>
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-ink focus:px-4 focus:py-3 focus:text-paper"
