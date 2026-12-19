@@ -82,11 +82,55 @@ if (EMBED) {
 }
 
 // narrow screens: pull the camera back so the whole kiosk fits
+let kioskReady = false;   // set once the model and dressing are in the scene
 const fit = () => Math.max(1, 1.25 / camera.aspect);
 const V = (k) => {
+  if (k === 'home' && EMBED && kioskReady) return fittedHome();
   const v = VIEWS[k], t = new THREE.Vector3(...v.target), p = new THREE.Vector3(...v.pos);
   return { pos: t.clone().add(p.sub(t).multiplyScalar(fit())), target: t };
 };
+// Embedded on the website the frame can be any shape, so the starting distance is solved
+// for: keep the home viewing angle and back off just far enough that every point of the
+// kiosk lands inside the frame with a small margin, whichever of width or height is tighter.
+let fitPts = null;
+function fittedHome() {
+  if (!fitPts) {
+    fitPts = [];
+    const v = new THREE.Vector3();
+    world.updateMatrixWorld(true);
+    world.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.material?.blending === THREE.AdditiveBlending) return;
+      const pos = o.geometry.attributes.position;
+      if (!pos) return;
+      const step = Math.max(1, Math.floor(pos.count / 1500));
+      for (let i = 0; i < pos.count; i += step) fitPts.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+    });
+  }
+  const box = new THREE.Box3().setFromPoints(fitPts), target = box.getCenter(new THREE.Vector3());
+  const v = VIEWS.home, dir = new THREE.Vector3(...v.pos).sub(new THREE.Vector3(...v.target)).normalize();
+  const cam = new THREE.PerspectiveCamera(camera.fov, innerWidth / innerHeight, 0.1, 200), p = new THREE.Vector3();
+  const M = innerWidth / innerHeight > 1 ? 0.86 : 0.92;   // a little more air on wide frames
+  const fits = (d) => {
+    cam.position.copy(target).addScaledVector(dir, d); cam.lookAt(target); cam.updateMatrixWorld();
+    return fitPts.every((q) => { p.copy(q).project(cam); return Math.abs(p.x) <= M && Math.abs(p.y) <= M; });
+  };
+  let hi = 60;
+  // solve the distance, then re-centre on the kiosk's on-screen extent (the isometric angle
+  // makes its 3D centre sit high in the frame) and solve again
+  for (let pass = 0; pass < 3; pass++) {
+    let lo = 2; hi = 60;
+    for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    fits(hi);
+    let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
+    for (const q of fitPts) { p.copy(q).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const halfH = hi * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), halfW = halfH * cam.aspect;
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    target.addScaledVector(right, ((x0 + x1) / 2) * halfW).addScaledVector(up, ((y0 + y1) / 2) * halfH);
+  }
+  { let lo = 2; hi = 60; for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; } }
+  controls.maxDistance = Math.max(controls.maxDistance, hi * 1.4);
+  return { pos: target.clone().addScaledVector(dir, hi), target };
+}
 const home = V('home');
 camera.position.copy(home.pos);
 controls.target.copy(home.target);
@@ -186,6 +230,7 @@ gltfLoader.load('assets/kiosk.glb', (gltf) => {
   model.position.set(-c.x, -box.min.y, -c.z);
   world.add(model);
   buildDressing();
+  kioskReady = true;
 });
 
 /* ---------------- Paths traced off the model ---------------- */
@@ -695,7 +740,11 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   panelShift(!!current);
+  // embedded and still on the starting view: refit to the new frame shape
+  if (EMBED && kioskReady && !current && !touched && !tween) { const h = V('home'); camera.position.copy(h.pos); controls.target.copy(h.target); }
 });
+let touched = false;
+controls.addEventListener('start', () => { touched = true; });
 
 // side panel: full G.O.A.T list with prices, from the same data as the screen
 document.querySelector('#panel-menu .cols').innerHTML = MENU.goat
