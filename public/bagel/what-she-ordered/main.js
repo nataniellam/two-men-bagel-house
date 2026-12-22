@@ -75,11 +75,22 @@ const loadTex = async f => { const t = await tex.loadAsync(`assets/${f}`); t.col
 // Centre a model, stand it on y=0 and scale it to `width`. `turn` fixes which way it faces.
 async function loadModel(f, kind, width, turn = [0, 0, 0], squash = [1, 1, 1]) {
   const s = (await gltf.loadAsync(`assets/${f}`)).scene, inner = new THREE.Group(), g = new THREE.Group();
-  s.traverse(m => { if (m.isMesh) { const o = m.material; for (const t of [o.map, o.normalMap]) t.anisotropy = 8; m.material = food(kind, o); m.material.normalScale.setScalar(1.4); } });
+  s.traverse(m => { if (m.isMesh) { const o = m.material; for (const t of [o.map, o.normalMap]) t.anisotropy = 8; m.material = food(kind, o); m.material.normalScale.setScalar(kind === 'bread' ? .25 : 1.4); if (kind === 'bread') proof(m); } });
   inner.rotation.set(...turn.map(a => a * D)); inner.add(s); inner.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(inner, true), k = width / (b.max.x - b.min.x), c = b.getCenter(new THREE.Vector3());
   inner.position.set(-c.x * k, -b.min.y * k, -c.z * k); inner.scale.setScalar(k);
   g.add(inner); g.scale.set(...squash); const w = new THREE.Group(); w.add(g); return w;
+}
+// Smooth the folds out of the bagel's sides so they look like proofed dough; the toasted top keeps its texture.
+function proof(m) {
+  const g = m.geometry, p = g.attributes.position, c = p.count, id = new Uint32Array(c), seen = new Map(), P = [], top = [], N = g.attributes.normal;
+  for (let i = 0; i < c; i++) { const a = [p.getX(i), p.getY(i), p.getZ(i)], k = a.map(v => Math.round(v * 2e4)).join(); if (!seen.has(k)) { seen.set(k, P.length); P.push(a); top.push(0); } id[i] = seen.get(k); top[id[i]] = Math.max(top[id[i]], N.getY(i)); }
+  const near = P.map(() => new Set()), ix = g.index.array; for (let i = 0; i < ix.length; i += 3) for (let j = 0; j < 3; j++) { const a = id[ix[i + j]], b = id[ix[i + (j + 1) % 3]]; if (a !== b) { near[a].add(b); near[b].add(a); } }
+  const free = top.map(t => 1 - smooth(clamp((t - .5) / .35)));
+  for (let r = 0; r < 60; r++) { const f = r % 2 ? -.52 : .5, Q = P.map((a, i) => { const s = [0, 0, 0]; for (const j of near[i]) for (let e = 0; e < 3; e++) s[e] += P[j][e]; const n = near[i].size || 1; return a.map((v, e) => v + (s[e] / n - v) * f * free[i]); }); Q.forEach((a, i) => P[i] = a); }
+  const pos = new Float32Array(c * 3); for (let i = 0; i < c; i++) pos.set(P[id[i]], i * 3); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const sum = P.map(() => v3()), A = v3(), B = v3(), F = v3(); for (let i = 0; i < ix.length; i += 3) { const [a, b, d] = [0, 1, 2].map(j => id[ix[i + j]]); A.fromArray(P[a]); B.fromArray(P[b]).sub(A); F.fromArray(P[d]).sub(A); B.cross(F); for (const j of [a, b, d]) sum[j].add(B); }
+  const nor = new Float32Array(c * 3); for (let i = 0; i < c; i++) sum[id[i]].clone().normalize().toArray(nor, i * 3); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
 }
 const piece = {}, euler = r => new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(a => a * D)));
 const v3 = (...a) => new THREE.Vector3(...a);
@@ -87,11 +98,11 @@ const v3 = (...a) => new THREE.Vector3(...a);
 const FRONT = [0, -90, 0]; // Tripo models face +x
 
 async function build() {
-  const [crust, cut, chilli, base, fishA, fishB, tartar, ...buds] = await Promise.all([
-    loadTex('crust.jpg'), loadTex('cut.jpg'), loadTex('sambal.jpg'), 
+  const [crust, cut, base, fishA, fishB, tartar, ...buds] = await Promise.all([
+    loadTex('crust.jpg'), loadTex('cut.jpg'),
     loadModel('base.glb', 'bread', 2, FRONT), loadModel('fish-a.glb', 'batter', 1.98, FRONT, [1, 1.15, .74]), loadModel('fish-b.glb', 'batter', 2.16, FRONT, [1, 1.42, 1]), loadModel('tartar.glb', 'sauce', 1.1, FRONT, [1, 1, .78]), loadModel('caper-a.glb', 'caper', .135, FRONT), loadModel('caper-b.glb', 'caper', .18, FRONT), loadModel('caper-c.glb', 'caper', .12, FRONT),
   ]);
-  Object.assign(piece, { base, fishA, fishB, tartar, lid: topBun(crust, cut), sambal: sambal(chilli, chilli.image), onion: onion(), cheddar: cheese(), caper: new THREE.Group() });
+  Object.assign(piece, { base, fishA, fishB, tartar, lid: topBun(crust, cut), sambal: sambal(), onion: onion(), cheddar: cheese(), caper: new THREE.Group() });
   for (const k in POSE) {
     const o = piece[k]; o.userData.key = k;
     o.userData.home = { p: v3(...POSE[k].home[0]), q: euler(POSE[k].home[1]) };
@@ -101,7 +112,7 @@ async function build() {
   // Lid: local -y is the cut side; point it along LID.face. The cheddar lies on it, corner down.
   const q = new THREE.Quaternion().setFromUnitVectors(v3(0, -1, 0), v3(...LID.face).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), LID.spin * D));
   piece.lid.userData.home = { p: v3(...LID.at), q };
-  piece.cheddar.userData.home = { p: v3(...LID.at).add(v3(-.12, -.05, .06).applyQuaternion(q)), q: q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), 28 * D)) };
+  piece.cheddar.userData.home = { p: v3(...LID.at).add(v3(-.1, -.056, .06).applyQuaternion(q)), q: q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), 28 * D)) };
   pose(0); scene.updateMatrixWorld(true);
 
   // Drop each caper where it appears in the photo by looking through the photo's camera.

@@ -59,42 +59,50 @@ function pebble(detail, flat, seed, rough = 1) {
   g.computeVertexNormals(); return g;
 }
 
-// Chopped green chilli that sits on the bun and runs over the edge: wet pulp plus loose chunks, seeds and red flecks.
-export function sambal(map, img) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.filter = 'blur(2px)'; cx.drawImage(img, 0, 0, 256, 256);
-  const d = cx.getImageData(0, 0, 256, 256).data;
-  const lum = (s, t) => { const x = Math.min(255, Math.max(0, s * 255 | 0)), y = Math.min(255, Math.max(0, (1 - t) * 255 | 0)), i = (y * 256 + x) * 4; return (d[i] * .4 + d[i + 1] * .6) / 255; };
+// Sambal ijo: one wet, continuous spread with soft pieces of chilli and shallot moulded into it, then seeds and red flecks on top.
+export function sambal() {
   // angle (0 = right, PI/2 = towards the camera), width, how far it runs down
-  const drips = [[1.12, .16, .27], [.86, .12, .2], [.42, .2, .3], [2.4, .22, .13], [3.0, .2, .12], [1.85, .2, .13], [-.4, .3, .12], [4.4, .5, .08], [1.5, .14, .16]];
-  const fall = a => { let f = .1 + .035 * wob(a, 5) + .014 * Math.sin(a * 17) + .01 * Math.sin(a * 29 + 1); for (const [c, w, h] of drips) { const k = Math.atan2(Math.sin(a - c), Math.cos(a - c)); f += h * Math.exp(-((k / w) ** 4) * .6); } return f; };
-  const K = .8, at = (u, v) => {
-    const a = v * Math.PI * 2, tr = .43 * Math.min(1, u * 1.04), s = .5 + tr * Math.cos(a), t = .5 - tr * Math.sin(a), side = Math.max(0, (u - K) / (1 - K)); let r, y;
-    if (u < K) { const q = u / K; r = q * .93; y = .07 - .035 * q ** 5; }
-    else { r = .93 + .085 * Math.sin(Math.min(1, side * 1.7) * Math.PI / 2) + .02 * wob(a, 2) * side - .06 * Math.max(0, side - .82) * 5; y = .035 - fall(a) * side ** 1.35; }
-    const b = (lum(s, t) - .42) * .1 * Math.min(1, u * 8 + .3) + .012 * Math.sin(a * 23 + u * 40) * Math.sin(u * 37 + a * 5);
-    return [(r + b * side) * Math.cos(a), y + b * (1 - side), (r + b * side) * Math.sin(a), s, t];
+  const drips = [[1.2, .17, .31], [.6, .22, .3], [.9, .12, .1], [2.35, .3, .07], [3.0, .2, .13], [1.75, .3, .1], [-.4, .3, .14], [4.4, .5, .08], [5.3, .2, .16]];
+  const fall = a => { let f = .1 + .035 * wob(a, 5) + .012 * Math.sin(a * 13); for (const [c, w, h] of drips) { const k = Math.atan2(Math.sin(a - c), Math.cos(a - c)); f += h * Math.exp(-((k / w) ** 4) * .6); } return f; };
+  const K = .74, NU = 150, NV = 440, R = seeded(23), st = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const base = (u, a) => { // the smooth spread, before the pieces push it up
+    const side = Math.max(0, (u - K) / (1 - K)); let r, y;
+    if (u < K) { const q = u / K; r = q * .92; y = .06 - .03 * q ** 5; }
+    else { const f = fall(a); r = .92 + .09 * Math.sin(Math.min(1, side * 1.8) * Math.PI / 2) + .015 * wob(a, 2) * side - .035 * st(.3, .44, f * side) - .06 * st(.94, 1, side) + .03 * st(.2, .34, f * side) * (1 - st(.94, 1, side)); y = .03 - f * side ** 1.3; }
+    const w = st(0, .45, side); return [r * Math.cos(a), y, r * Math.sin(a), w * Math.cos(a), 1 - w * .92, w * Math.sin(a)];
   };
-  const geo = facing(grid(120, 320, at), 1), nn = geo.attributes.normal;
-  const g = new THREE.Group(); g.add(new THREE.Mesh(geo, food('pulp', { map, side: THREE.DoubleSide })));
-
-  const R = seeded(11), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), nor = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), spin = new THREE.Quaternion(), sc = new THREE.Vector3();
-  const scatter = (count, shape, size, stretch, sink, colours) => {
-    const parts = [];
-    for (let i = 0; i < count; i++) {
-      const edge = R() < .56, u = edge ? K - .06 + (1 - K + .02) * R() : Math.sqrt(R()) * K, id = Math.round(u * 120) * 321 + Math.floor(R() * 320);
-      pos.fromBufferAttribute(geo.attributes.position, id); nor.fromBufferAttribute(nn, id);
-      q.setFromUnitVectors(up, nor).multiply(spin.setFromAxisAngle(up, R() * 6.28)); const z = size * (.6 + R() * .8);
-      sc.set(z * (1 + stretch * R()), z * (.6 + .3 * R()), z); pos.addScaledVector(nor, z * sink);
-      const one = shape.clone().applyMatrix4(m4.compose(pos, q, sc)), k = C(colours[R() * colours.length | 0]).multiplyScalar(.85 + .3 * R()), n = one.attributes.position.count, a = new Float32Array(n * 3);
-      for (let j = 0; j < n; j++) k.toArray(a, j * 3); one.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(one);
+  const TONES = ['#a08a24', '#b79c34', '#85801f', '#66651a', '#cdb65c', '#8f8f2c', '#d3bf72', '#b0852a', '#9a8a28'], chunks = [], t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < 330; i++) {
+    const u = R() < .55 ? K - .05 + (.97 - K) * R() : Math.sqrt(R()) * K, b = base(u, R() * Math.PI * 2); n.set(b[3], b[4], b[5]).normalize();
+    t1.set(R() - .5, R() - .5, R() - .5).cross(n).normalize(); t2.crossVectors(n, t1); const z = .7 + R() * .8;
+    chunks.push({ c: b, a: t1.toArray(), b: t2.toArray(), l: .075 * z * (.8 + R() * .8), w: .045 * z, h: .014 + .026 * R(), k: C(TONES[R() * TONES.length | 0]).multiplyScalar(.85 + R() * .35), s: R() * 6 });
+  }
+  const juice = C('#a98a30'), col = [], tint = new THREE.Color(), at = (u, v) => {
+    const a = v * Math.PI * 2, b = base(u, v === 1 ? 0 : a), [x, y, z] = b; let top = 0, m = 0; tint.copy(juice);
+    for (const q of chunks) {
+      const dx = x - q.c[0], dy = y - q.c[1], dz = z - q.c[2]; if (dx * dx + dy * dy + dz * dz > .04) continue;
+      const p = (dx * q.a[0] + dy * q.a[1] + dz * q.a[2]) / q.l, o = (dx * q.b[0] + dy * q.b[1] + dz * q.b[2]) / q.w, d = (Math.abs(p) ** 2.6 + Math.abs(o + .25 * Math.sin(p * 2 + q.s)) ** 2.6) ** (1 / 2.6), k = 1 - st(.62, 1.12, d), h = q.h * k * (1.1 - .25 * d * d);
+      if (h > top) { top = h; m = k; tint.copy(juice).lerp(q.k, k); }
     }
-    g.add(new THREE.Mesh(mergeGeometries(parts), food('bits', { vertexColors: true })));
+    const e = 1 - st(.9, 1, u), hh = (top + .006 * Math.sin(a * 19 + u * 31) * Math.sin(u * 29 + a * 7)) * (.35 + .65 * e) * Math.min(1, u * 8 + .3), l = Math.hypot(b[3], b[4], b[5]);
+    col.push(tint.r, tint.g, tint.b, m); return [x + b[3] / l * hh, y + b[4] / l * hh, z + b[5] / l * hh, 0, 0];
   };
-  scatter(230, pebble(2, .6, 1), .034, .9, .05, ['#7d7218', '#94831f', '#5d5f12', '#a58d2a', '#4a4c0e', '#b09a3a']);
-  scatter(210, pebble(2, .42, 4), .025, 1.5, .1, ['#4d5210', '#646516', '#7a7420', '#434810', '#8d7f26']);
-  scatter(330, pebble(1, .62, 0, .35), .0185, .15, .35, ['#e9cf80', '#f0dc9c', '#dfbf63', '#f3e4b2']);
-  scatter(18, pebble(1, .35, 3), .021, .8, .5, ['#b3240e', '#c8381a', '#8f1a0c']);
+  const g0 = grid(NU, NV, at); g0.deleteAttribute('uv'); g0.setAttribute('color', new THREE.Float32BufferAttribute(col.filter((_, i) => i % 4 < 3), 3));
+  const geo = facing(g0, 1), nn = geo.attributes.normal, wet = { clearcoat: 1, clearcoatRoughness: .07 };
+  const g = new THREE.Group(); g.add(new THREE.Mesh(geo, food('pulp', { vertexColors: true, side: THREE.DoubleSide }, wet)));
+
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), nor = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), spin = new THREE.Quaternion(), sc = new THREE.Vector3(), parts = [];
+  const put = (u, v, shape, size, stretch, sink, colours) => {
+    const id = Math.round(Math.min(.97, Math.max(.02, u)) * NU) * (NV + 1) + Math.floor(((v % 1) + 1) % 1 * NV); pos.fromBufferAttribute(geo.attributes.position, id); nor.fromBufferAttribute(nn, id);
+    q.setFromUnitVectors(up, nor).multiply(spin.setFromAxisAngle(up, R() * 6.28)); const z = size * (.6 + R() * .8); sc.set(z * (1 + stretch * R()), z, z); pos.addScaledVector(nor, z * sink);
+    const one = shape.clone().applyMatrix4(m4.compose(pos, q, sc)), k = C(colours[R() * colours.length | 0]).multiplyScalar(.85 + .3 * R()), c = one.attributes.position.count, a = new Float32Array(c * 3);
+    for (let j = 0; j < c; j++) k.toArray(a, j * 3); one.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(one);
+  };
+  const anyU = () => R() < .55 ? K - .04 + (1 - K) * R() : Math.sqrt(R()) * K, seed = pebble(1, .42, 0, .4), cream = ['#dcb95a', '#e8cd7e', '#cfa945', '#ecd898'];
+  for (let i = 0; i < 44; i++) { const u = anyU(), v = R(), many = 2 + R() * 5 | 0; for (let j = 0; j < many; j++) put(u + (R() - .5) * .09, v + (R() - .5) * .035, seed, .017 + .014 * R(), .25, -.02, cream); } // seeds come in little clusters
+  const skin = pebble(2, .3, 4, .7); for (let i = 0; i < 60; i++) put(anyU(), R(), skin, .021, 1.5, -.12, ['#69701c', '#7d8426', '#565c14', '#949238']);
+  const fleck = pebble(1, .35, 3); for (let i = 0; i < 16; i++) put(anyU(), R(), fleck, .015, .9, .1, ['#b3240e', '#cf4a1a', '#8f1a0c']);
+  g.add(new THREE.Mesh(mergeGeometries(parts), food('bits', { vertexColors: true }, wet)));
   return g;
 }
 
@@ -135,15 +143,16 @@ export function onion() {
   return g;
 }
 
-// Square slice, melted: soft rounded edge, sagging corners, a few bulges. Lies flat at y=0.
+// Square slice, melted flat: thin, tapering to soft uneven edges that run a little. Lies flat at y=0.
 export function cheese() {
-  const S = .74, n = 90, g = new THREE.BoxGeometry(2, 2, 2, n, 6, n), p = g.attributes.position, T = .03;
+  const S = .76, n = 110, g = new THREE.BoxGeometry(2, 2, 2, n, 6, n), p = g.attributes.position, T = .024;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const m = Math.max(Math.abs(x), Math.abs(z)), l = Math.hypot(x, z) || 1, corner = Math.max(0, l - 1) / .414, a = Math.atan2(z, x);
-    const edge = m ** 8, bulge = m > .999 ? Math.sqrt(Math.max(0, 1 - y * y)) * .03 : 0, rr = 1 - .1 * corner * m + bulge + (.022 * wob(a, 4) + .008 * Math.sin(a * 9 + 1)) * edge;
+    const edge = m ** 6, lip = m > .999 ? Math.sqrt(Math.max(0, 1 - y * y)) * .012 : 0, run = .03 * wob(a, 4) + .006 * Math.sin(a * 6 + 1), rr = 1 - .13 * corner * m + lip + run * edge;
     x *= S * rr; z *= S * rr;
-    y = y * T * (1 + .25 * edge) + .014 * Math.sin(x * 5 + 1) * Math.cos(z * 4) + .006 * Math.sin(x * 11 + z * 7) - .055 * corner ** 2 * m; p.setXYZ(i, x, y, z);
+    const thick = T * (.42 + .58 * Math.sqrt(1 - Math.min(1, m ** 9))) * (1 + .5 * Math.exp(-(((m - .9) / .06) ** 2)) * (.6 + .4 * Math.sin(a * 5)));
+    y = y * thick * (y > 0 ? 1.5 : 1) + .009 * Math.sin(x * 4 + 1) * Math.cos(z * 3.3) + .004 * Math.sin(x * 9 + z * 6) - .018 * corner ** 2 * m; p.setXYZ(i, x, y, z);
   }
   g.deleteAttribute('uv'); g.deleteAttribute('normal'); const w = mergeVertices(g, 1e-5); w.computeVertexNormals();
-  return new THREE.Mesh(w, food('cheese'));
+  return new THREE.Mesh(w, food('cheese', {}, { clearcoat: .22, clearcoatRoughness: .25 }));
 }

@@ -24,12 +24,15 @@ const RECIPES = {
     hgt = mid*.010 + fine*.0042 + blister*.006 + pin*.0022;
     rgh = .13 + .36*fine + .16*(1.-mid) - .08*blister;`,
   bread: `
-    float big = fbm(p*3.), mid = fbm(p*14.), fine = fbm(p*60.); vec2 b = cell(p*vec3(26.,34.,26.)), s = cell(p*30.+5.);
-    float top = smoothstep(.55,.85,n.y)*smoothstep(.28,.36,p.y);
-    float pore = smoothstep(.42,.1,b.x)*step(.45,b.y)*top;
-    col *= mix(vec3(1.03,1.0,.93), vec3(.90,.80,.62), smoothstep(.42,.72,big)*.55);
-    col *= .93 + .15*fine; col *= 1.-.38*pore; col = mix(col, vec3(.16,.09,.04), smoothstep(.2,.08,s.x)*step(.86,s.y)*top*.8);
-    hgt = mid*.006 + fine*.0032 - pore*.012; rgh = .80 + .16*fine;`,
+    float big = fbm(p*3.), mid = fbm(p*11.), fine = fbm(p*60.); vec2 b = cell(p*vec3(26.,34.,26.)), s = cell(p*30.+5.), t = cell(p*44.+2.);
+    float top = smoothstep(.55,.85,n.y)*smoothstep(.28,.36,p.y), side = 1.-top;
+    float pore = smoothstep(.42,.1,b.x)*step(.45,b.y)*top, pin = smoothstep(.26,.06,t.x)*step(.86,t.y)*side;
+    vec3 skin = mix(vec3(.80,.655,.40), vec3(.90,.80,.585), smoothstep(.3,.68,big*.6+mid*.45)); // pale, floury, uneven
+    skin = mix(skin, vec3(.66,.44,.19), smoothstep(.05,.0,p.y+.05*(mid-.5))*.4);
+    float soak = side*smoothstep(-.10,.09,p.y-.36+.24*(fbm(p*vec3(5.,1.6,5.)+4.)-.5)); // juice running in from the sambal
+    vec3 toast = col*mix(vec3(1.03,1.0,.93), vec3(.90,.80,.62), smoothstep(.42,.72,big)*.55); toast = mix(toast*(1.-.38*pore), vec3(.16,.09,.04), smoothstep(.2,.08,s.x)*step(.86,s.y)*.8);
+    col = mix(toast, mix(skin, col, .1), side)*(.94+.12*fine); col *= 1.-.22*pin; col = mix(col, col*vec3(.86,.72,.30), soak*.8);
+    hgt = mid*.005 + fine*.0024 - pore*.012 - pin*.004; rgh = mix(.84+.14*fine, .34+.2*fine, soak*.8);`,
   crumb: `
     float mid = fbm(p*16.), fine = fbm(p*70.); vec2 b = cell(p*24.), c = cell(p*52.), s = cell(p*26.+9.);
     float pore = max(smoothstep(.45,.12,b.x)*step(.5,b.y), .6*smoothstep(.42,.1,c.x)*step(.35,c.y));
@@ -43,22 +46,23 @@ const RECIPES = {
     col *= .92+.16*fine; col = mix(col, col*1.28+.02, bl*.45+tb*.3);
     hgt = mid*.006 + fine*.0022 + bl*.008 + tb*.003; rgh = .27+.28*fine+.12*mid;`,
   cheese: `
-    float big = fbm(p*2.2), mid = fbm(p*8.), fine = fbm(p*64.); vec2 b = cell(p*13.);
-    float pit = smoothstep(.2,.05,b.x)*step(.72,b.y);
-    col = mix(vec3(.86,.35,.008), vec3(1.,.485,.024), smoothstep(.3,.7,big*.6+mid*.4)); col *= .96+.07*fine; col *= 1.-.22*pit;
-    hgt = big*.03 + mid*.008 + fine*.0011 - pit*.006; rgh = .26+.26*mid+.14*fine;`,
+    float big = fbm(p*2.2), mid = fbm(p*7.), fine = fbm(p*64.); vec2 b = cell(p*9.);
+    float pit = smoothstep(.16,.04,b.x)*step(.8,b.y), thin = smoothstep(.62,.78,max(abs(p.x),abs(p.z)));
+    col = mix(vec3(.98,.47,.008), vec3(1.,.60,.026), smoothstep(.3,.7,big*.6+mid*.4)); col = mix(col, vec3(1.,.70,.06), thin*.6); col *= .97+.05*fine; col *= 1.-.2*pit; col *= mix(vec3(1.), vec3(.93,.70,.25), vShade*vShade); // deeper where the light is strong
+    hgt = big*.02 + mid*.006 + fine*.0007 - pit*.004; rgh = .34+.2*mid+.12*fine;`,
   sauce: `
     float mid = fbm(p*7.), fine = fbm(p*40.); float l = dot(col, vec3(.3,.6,.1));
     vec3 q = p + .03*(vec3(vn(p*12.), vn(p*12.+5.), vn(p*12.+9.))-.5); vec2 e1 = cell(q*vec3(13.,46.,46.)), e2 = cell(vec3(q.x+q.y, q.y-q.x, q.z)*vec3(12.,40.,40.)+4.), e3 = cell(q*vec3(44.,44.,14.)+8.); float herb = max(max(smoothstep(.34,.2,e1.x)*step(.86,e1.y), smoothstep(.34,.2,e2.x)*step(.88,e2.y)), smoothstep(.34,.2,e3.x)*step(.88,e3.y));
     col = mix(vec3(.93,.915,.86), col, smoothstep(.42,.12,l)*.8); col = mix(col, vec3(.13,.19,.07), herb*.72);
     hgt = mid*.022 + fine*.0025 + herb*.003; rgh = .20+.24*fine+.2*herb;`,
   pulp: `
-    p += vec3(0.,uT*.010,0.)+.012*sin(uT*.35+p.zxy*7.); float big = fbm(p*4.), mid = fbm(p*15.), fine = fbm(p*60.); vec2 b = cell(p*11.); float l = dot(col, vec3(.3,.6,.1));
-    vec3 juice = mix(vec3(.30,.235,.022), vec3(.60,.47,.075), smoothstep(.25,.75,mid*.6+b.y*.5)); juice = mix(juice, vec3(.17,.19,.022), step(.7,b.y)*.7);
-    col = mix(juice, col*vec3(1.05,1.,.7), .38)*(.8+.4*big);
-    hgt = mid*.022 + (1.-b.x)*.016 + fine*.0025; rgh = .05+.22*fine+.08*mid;`,
+    p += vec3(0.,uT*.010,0.)+.012*sin(uT*.35+p.zxy*7.); float big = fbm(p*4.), mid = fbm(p*13.), fine = fbm(p*55.), fib = fbm(p*vec3(38.,26.,30.)+mid*3.); vec2 b = cell(p*24.);
+    float rim = 1.-abs(dot(normalize(vViewPosition), normalize(vNormal)));
+    col *= mix(vec3(.72,.69,.55), vec3(1.3,1.24,1.1), smoothstep(.28,.72,mid*.65+fib*.4)); col *= .8+.4*big; // cloudy, see-through flesh
+    col = mix(col, vec3(.62,.47,.10), smoothstep(.3,.06,b.x)*step(.72,b.y)*.5); col += col*vec3(1.,.85,.3)*rim*rim*.5; col *= mix(vec3(1.), vec3(.70,.74,.5), vShade*vShade);
+    hgt = mid*.010 + fib*.0035 + fine*.0008; rgh = .16+.2*fine+.1*mid;`,
   bits: `
-    float mid = fbm(p*24.), fine = fbm(p*80.); col *= .62+.7*mid; hgt = mid*.007+fine*.0016; rgh = .07+.24*fine;`,
+    float mid = fbm(p*24.), fine = fbm(p*80.); col *= .74+.5*mid; hgt = mid*.004+fine*.0008; rgh = .14+.2*fine;`,
   onion: `
     float mid = fbm(p*10.), fine = fbm(p*70.), a = atan(p.z,p.x), vein = fbm(vec3(a*34., p.y*5., length(p.xz)*9.)); col *= .93+.12*fine; col = mix(col, col*vec3(.74,.55,.74), smoothstep(.45,.75,vein)*.45); col = mix(col, vec3(.9,.83,.88), smoothstep(.42,.2,vein)*.16); hgt = mid*.003+fine*.0009; rgh = .18+.22*fine;`,
   caper: `
@@ -90,7 +94,7 @@ function bend(s, kind, normals) {
       objectNormal = normalize(transpose(mat3(uPiece)) * softenN((uPiece * vec4(position, 1.)).xyz, normalize(uPieceN * objectNormal)));`);
 }
 // How much light soaks through: tints the shadow edge so it glows warm instead of going grey.
-const SOAK = { batter: ['#ffa030', .2], bread: ['#ffb56a', .28], crumb: ['#ffc27a', .28], crust: ['#ff8a3a', .14], cheese: ['#ff9a10', .42], sauce: ['#fff0dc', .4], pulp: ['#d8c020', .38], bits: ['#e8d040', .4], onion: ['#ffc4ea', .4], caper: ['#9a8a30', .1] };
+const SOAK = { batter: ['#ffa030', .2], bread: ['#ffb56a', .28], crumb: ['#ffc27a', .28], crust: ['#ff8a3a', .14], cheese: ['#ffa818', .6], sauce: ['#fff0dc', .4], pulp: ['#e8c830', .6], bits: ['#f0d860', .6], onion: ['#ffc4ea', .4], caper: ['#9a8a30', .1] };
 
 export function food(kind, src = {}, extra = {}) {
   const m = new THREE.MeshPhysicalMaterial({ map: src.map || null, normalMap: src.normalMap || null, vertexColors: !!src.vertexColors, side: src.side ?? THREE.FrontSide, roughness: 1, metalness: 0, ...extra });
@@ -118,7 +122,11 @@ export function food(kind, src = {}, extra = {}) {
       { float ao = clamp(vShade,0.,1.); vec3 c = diffuseColor.rgb;
         vec3 a=2.0404*c-.3324, b=-4.7951*c+.6417, d=2.7552*c+.6903; vec3 ma = max(vec3(ao), ((ao*a+b)*ao+d)*ao); // light bouncing between coloured surfaces
         reflectedLight.indirectDiffuse *= ma; float so = clamp(pow(dot(normal,normalize(vViewPosition))+ao, exp2(-16.*fRgh-1.))-1.+ao,0.,1.);
-        reflectedLight.indirectSpecular *= so; reflectedLight.directSpecular *= smoothstep(.0,.38,ao); reflectedLight.directDiffuse *= mix(vec3(1.), ma, .35);
+        reflectedLight.indirectSpecular *= so;
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect *= so; clearcoatSpecularDirect *= smoothstep(.0,.38,ao);
+        #endif
+        reflectedLight.directSpecular *= smoothstep(.0,.38,ao); reflectedLight.directDiffuse *= mix(vec3(1.), ma, .35);
         #if NUM_DIR_LIGHTS > 0
           float w = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += c * uSoak * smoothstep(-.7,.15,w) * smoothstep(.75,.0,w) * (.35+.65*ao) * directionalLights[0].color * .32;
         #endif
