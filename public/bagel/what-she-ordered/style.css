@@ -36,7 +36,7 @@ button { font-family:inherit; }
 #load { position:absolute; inset:auto 0 50% 0; text-align:center; }
 .ready #load { display:none; }
 #load.fail { padding:0 32px; }
-body:not(.ready) #controls { visibility:hidden; }
+body:not(.ready) :is(#controls, #labels, #lines) { visibility:hidden; }
 .framed h1 { display:none; }
 .framed header { top:0; }
 .framed #sub { margin-top:0; }
