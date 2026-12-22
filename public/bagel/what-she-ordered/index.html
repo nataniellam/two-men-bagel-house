@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What She Ordered in 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="scene" aria-label="3D model of the What She Ordered bagel. Drag to turn it."></canvas>
+  <svg id="lines" aria-hidden="true"></svg>
+  <div id="labels"></div>
+
+  <header>
+    <h1>What She Ordered</h1>
+    <p id="sub">Battered fish, cheddar, tartar sauce, sambal ijo, red onion, fried caper</p>
+  </header>
+
+  <section id="info" aria-live="polite" hidden>
+    <h2></h2>
+    <p></p>
+    <button id="back" type="button">Show all layers</button>
+  </section>
+
+  <div id="controls">
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="whole" aria-pressed="true">Whole</button>
+      <button type="button" id="broken" aria-pressed="false">Breakdown</button>
+    </div>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Pull the layers apart">
+  </div>
+  <p id="load" role="status">Loading the bagel</p>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -3,11 +3,13 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Specimen } from "@/lib/content";
+import ModelSheet from "./ModelSheet";
 
 // The line-up: cut-out sandwiches and bagels on a shallow arc. Native horizontal scroll with
 // centre snapping; each item's scale and opacity follow its distance from the centre.
 // Swipe, drag, click a sibling, or use the arrow keys. It also advances every 10 seconds,
 // pausing while hovered, focused or hidden, and never under prefers-reduced-motion.
+// An item with a 3D model opens it when clicked.
 export default function HeroLineup({ items }: { items: Specimen[] }) {
   const rowRef = useRef<HTMLUListElement>(null);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
@@ -17,6 +19,8 @@ export default function HeroLineup({ items }: { items: Specimen[] }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touched, setTouched] = useState(0);
+  const [viewing, setViewing] = useState<Specimen | null>(null);
+  const closeModel = useCallback(() => setViewing(null), []);
 
   const layout = useCallback(() => {
     const row = rowRef.current;
@@ -99,7 +103,7 @@ export default function HeroLineup({ items }: { items: Specimen[] }) {
 
   // Auto-advance: restarts the 10s count whenever the item changes or the reader touches the row
   useEffect(() => {
-    if (hovered || focused) return;
+    if (hovered || focused || viewing) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setTimeout(() => {
       if (document.visibilityState === "visible") goTo((current + 1) % items.length);
@@ -108,7 +112,7 @@ export default function HeroLineup({ items }: { items: Specimen[] }) {
     return () => window.clearTimeout(id);
     // goTo is stable in behaviour; re-running on it would reset the timer every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, hovered, focused, touched, items.length]);
+  }, [current, hovered, focused, touched, viewing, items.length]);
 
   const item = items[current];
 
@@ -146,8 +150,12 @@ export default function HeroLineup({ items }: { items: Specimen[] }) {
               type="button"
               tabIndex={i === current ? 0 : -1}
               aria-current={i === current ? "true" : undefined}
-              onClick={() => goTo(i)}
-              className="block w-full cursor-grab outline-none focus-visible:outline-none active:cursor-grabbing"
+              aria-haspopup={s.model ? "dialog" : undefined}
+              onClick={() => {
+                goTo(i);
+                if (s.model) setViewing(s);
+              }}
+              className={`block w-full outline-none focus-visible:outline-none ${s.model ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
             >
               <Image
                 src={s.src}
@@ -170,6 +178,18 @@ export default function HeroLineup({ items }: { items: Specimen[] }) {
         </span>
         <span className="block text-b">{item.fact}</span>
       </p>
+      {/* Sits in the section's bottom padding, so the page does not move as items change */}
+      {item.model && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setViewing(item)}
+          className="press absolute left-1/2 top-full mt-2 flex min-h-11 -translate-x-1/2 items-center whitespace-nowrap bg-tone px-4 text-b font-bold uppercase hover:bg-ink hover:text-paper"
+        >
+          See it in 3D
+        </button>
+      )}
+      <ModelSheet item={viewing} onClose={closeModel} />
     </div>
   );
 }

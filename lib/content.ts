@@ -93,12 +93,12 @@ export const outlets: Outlet[] = [
   },
 ];
 
-export type Specimen = { name: string; fact: string; src: string; alt: string };
+export type Specimen = { name: string; fact: string; src: string; alt: string; model?: string };
 
 export const lineup: Specimen[] = [
   { name: "The Jurassic Project", fact: "Signature at Tanjong Pagar", src: "/img/tp-the-jurassic-project.png", alt: "The Jurassic Project bagel sandwich, stacked with sliced meats, pickled greens and slaw." },
   { name: "All My Exes", fact: "Signature at Novena", src: "/img/nv-all-my-exes.png", alt: "The All My Exes bagel sandwich." },
-  { name: "What She Ordered", fact: "Signature at Holland Village", src: "/img/hv-what-she-ordered.png", alt: "The What She Ordered bagel sandwich." },
+  { name: "What She Ordered", fact: "Signature at Holland Village", src: "/img/hv-what-she-ordered.png", alt: "The What She Ordered bagel sandwich.", model: "/bagel/what-she-ordered/index.html" },
   { name: "Boss Hogg", fact: "Signature at Joo Chiat", src: "/img/jc-boss-hogg.png", alt: "The Boss Hogg bagel sandwich." },
   { name: "Finding Nemo", fact: "Signature at Punggol", src: "/img/pg-finding-nemo.png", alt: "The Finding Nemo bagel sandwich." },
   { name: "Sesame", fact: "Bagel", src: "/img/bagel-sesame.png", alt: "A sesame-crusted bagel." },
