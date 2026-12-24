@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { topBun, sambal, onion, cheese, seeded } from './parts.js';
+import { onion, seeded } from './parts.js';
 import { food, anchor } from './food.js';
-import { motion } from './motion.js';
 
 const rnd = seeded(7);
 
@@ -28,11 +27,11 @@ const INGREDIENTS = [
 // Where each piece sits in the photo (home) and in the breakdown (apart): position, then rotation in degrees (XYZ).
 const POSE = {
   base:    { home: [[0, 0, 0], [0, 0, 0]],            apart: [[0, 0, 0], [0, 0, 0]] },
-  sambal:  { home: [[0, .46, 0], [0, 0, 0]],          apart: [[0, 1.2, 0], [0, 0, 0]] },
-  onion:   { home: [[0, .56, .02], [0, 0, 0]],        apart: [[0, 1.75, 0], [0, 0, 0]] },
+  sambal:  { home: [[0, .47, 0], [0, 0, 0]],          apart: [[0, 1.2, 0], [0, 0, 0]] },
+  onion:   { home: [[0, .47, 0], [0, 0, 0]],        apart: [[0, 1.75, 0], [0, 0, 0]] },
   fishB:   { home: [[-.13, .56, .12], [0, 0, 1]],      apart: [[0, 2.14, 0], [0, 0, 0]] },
-  fishA:   { home: [[-.14, 1.02, .16], [2, 0, -8]],    apart: [[0, 3.04, 0], [0, 0, 0]] },
-  tartar:  { home: [[-.09, 1.41, .13], [0, 0, -9]],   apart: [[0, 3.88, 0], [0, 0, 0]] },
+  fishA:   { home: [[-.14, .98, .16], [2, 0, -8]],    apart: [[0, 3.04, 0], [0, 0, 0]] },
+  tartar:  { home: [[-.09, 1.35, .13], [0, 0, -9]],   apart: [[0, 3.88, 0], [0, 0, 0]] },
   caper:   { home: [[0, 0, 0], [0, 0, 0]],            apart: [[0, 4.62, 0], [0, 0, 0]] },
   cheddar: { home: [[.62, 1.22, -.5], [0, 0, 0]],     apart: [[0, 5.22, 0], [14, 0, 0]] },
   lid:     { home: [[.62, 1.22, -.5], [0, 0, 0]],     apart: [[0, 5.72, 0], [0, 0, 0]] },
@@ -51,9 +50,9 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(PHOTO.fov, 1,
 // A photo studio: one big soft light up left, a weaker one right, a low glow in front, and a bright table.
 function studio() {
   const st = new THREE.Scene(), panel = (w, h, p, i, c = '#ffffff') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); st.add(m); };
-  st.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(.34, .34, .35), side: THREE.BackSide })));
-  panel(9, 7, [-7, 8, 5], 7, '#fff4e6'); panel(4, 8, [10, 4, 1], 2.4, '#eef3ff'); panel(10, 3, [0, 9, -7], 3); panel(8, 3, [1, 1, 12], .9);
-  const table = new THREE.Mesh(new THREE.CircleGeometry(18, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(.62, .6, .57) })); table.rotation.x = -Math.PI / 2; table.position.y = -3; st.add(table);
+  st.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(.46, .44, .415), side: THREE.BackSide })));
+  panel(9, 7, [-7, 8, 5], 7, '#fff4e6'); panel(4, 8, [10, 4, 1], 2.4, '#fbf7f0'); panel(10, 3, [0, 9, -7], 3); panel(8, 3, [1, 1, 12], .9);
+  const table = new THREE.Mesh(new THREE.CircleGeometry(18, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(.72, .68, .62) })); table.rotation.x = -Math.PI / 2; table.position.y = -3; st.add(table);
   return new THREE.PMREMGenerator(renderer).fromScene(st, .02).texture;
 }
 scene.environment = studio(); scene.environmentIntensity = .95;
@@ -70,27 +69,15 @@ const FLOOR = .03, floor = (() => {
 })(); scene.add(floor);
 
 // ---------- pieces
-const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tex = new THREE.TextureLoader();
-const loadTex = async f => { const t = await tex.loadAsync(`assets/${f}`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Centre a model, stand it on y=0 and scale it to `width`. `turn` fixes which way it faces.
 async function loadModel(f, kind, width, turn = [0, 0, 0], squash = [1, 1, 1]) {
   const s = (await gltf.loadAsync(`assets/${f}`)).scene, inner = new THREE.Group(), g = new THREE.Group();
-  s.traverse(m => { if (m.isMesh) { const o = m.material; for (const t of [o.map, o.normalMap]) t.anisotropy = 8; m.material = food(kind, o); m.material.normalScale.setScalar(kind === 'bread' ? .25 : 1.4); if (kind === 'bread') proof(m); } });
+  s.traverse(m => { if (m.isMesh) { const o = m.material; for (const t of [o.map, o.normalMap]) if (t) t.anisotropy = 8; m.material = food(kind, o); m.material.normalScale.setScalar(1.4); } });
   inner.rotation.set(...turn.map(a => a * D)); inner.add(s); inner.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(inner, true), k = width / (b.max.x - b.min.x), c = b.getCenter(new THREE.Vector3());
   inner.position.set(-c.x * k, -b.min.y * k, -c.z * k); inner.scale.setScalar(k);
   g.add(inner); g.scale.set(...squash); const w = new THREE.Group(); w.add(g); return w;
-}
-// Smooth the folds out of the bagel's sides so they look like proofed dough; the toasted top keeps its texture.
-function proof(m) {
-  const g = m.geometry, p = g.attributes.position, c = p.count, id = new Uint32Array(c), seen = new Map(), P = [], top = [], N = g.attributes.normal;
-  for (let i = 0; i < c; i++) { const a = [p.getX(i), p.getY(i), p.getZ(i)], k = a.map(v => Math.round(v * 2e4)).join(); if (!seen.has(k)) { seen.set(k, P.length); P.push(a); top.push(0); } id[i] = seen.get(k); top[id[i]] = Math.max(top[id[i]], N.getY(i)); }
-  const near = P.map(() => new Set()), ix = g.index.array; for (let i = 0; i < ix.length; i += 3) for (let j = 0; j < 3; j++) { const a = id[ix[i + j]], b = id[ix[i + (j + 1) % 3]]; if (a !== b) { near[a].add(b); near[b].add(a); } }
-  const free = top.map(t => 1 - smooth(clamp((t - .5) / .35)));
-  for (let r = 0; r < 60; r++) { const f = r % 2 ? -.52 : .5, Q = P.map((a, i) => { const s = [0, 0, 0]; for (const j of near[i]) for (let e = 0; e < 3; e++) s[e] += P[j][e]; const n = near[i].size || 1; return a.map((v, e) => v + (s[e] / n - v) * f * free[i]); }); Q.forEach((a, i) => P[i] = a); }
-  const pos = new Float32Array(c * 3); for (let i = 0; i < c; i++) pos.set(P[id[i]], i * 3); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const sum = P.map(() => v3()), A = v3(), B = v3(), F = v3(); for (let i = 0; i < ix.length; i += 3) { const [a, b, d] = [0, 1, 2].map(j => id[ix[i + j]]); A.fromArray(P[a]); B.fromArray(P[b]).sub(A); F.fromArray(P[d]).sub(A); B.cross(F); for (const j of [a, b, d]) sum[j].add(B); }
-  const nor = new Float32Array(c * 3); for (let i = 0; i < c; i++) sum[id[i]].clone().normalize().toArray(nor, i * 3); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
 }
 const piece = {}, euler = r => new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(a => a * D)));
 const v3 = (...a) => new THREE.Vector3(...a);
@@ -98,11 +85,19 @@ const v3 = (...a) => new THREE.Vector3(...a);
 const FRONT = [0, -90, 0]; // Tripo models face +x
 
 async function build() {
-  const [crust, cut, base, fishA, fishB, tartar, ...buds] = await Promise.all([
-    loadTex('crust.jpg'), loadTex('cut.jpg'),
-    loadModel('base.glb', 'bread', 2, FRONT), loadModel('fish-a.glb', 'batter', 1.98, FRONT, [1, 1.15, .74]), loadModel('fish-b.glb', 'batter', 2.16, FRONT, [1, 1.42, 1]), loadModel('tartar.glb', 'sauce', 1.1, FRONT, [1, 1, .78]), loadModel('caper-a.glb', 'caper', .135, FRONT), loadModel('caper-b.glb', 'caper', .18, FRONT), loadModel('caper-c.glb', 'caper', .12, FRONT),
+  const paint = async (f, kind, extra) => { // already sized and placed by src/surface; only needs its food material
+    const s = (await gltf.loadAsync(`assets/${f}.glb`)).scene, g = new THREE.Group(); g.add(s);
+    s.traverse(m => { if (m.isMesh) { m.material.map.anisotropy = m.material.roughnessMap.anisotropy = 8; m.material = food(kind, m.material, extra); } }); return g;
+  };
+  const [base, fishA, fishB, tartar, lid, sambal, cheddar, ...buds] = await Promise.all([
+    paint('base', 'bread'), paint('fishA', 'batter', { clearcoat: .22, clearcoatRoughness: .34 }), paint('fishB', 'batter', { clearcoat: .22, clearcoatRoughness: .34 }), paint('tartar', 'sauce', { clearcoat: .35, clearcoatRoughness: .25 }), paint('lid', 'crust', { clearcoat: .22, clearcoatRoughness: .35 }), paint('sambal', 'pulp', { clearcoat: .9, clearcoatRoughness: .12, side: THREE.DoubleSide }), paint('cheddar', 'cheese', { clearcoat: .3, clearcoatRoughness: .3 }),
+    loadModel('caper-a.glb', 'caper', .105, FRONT), loadModel('caper-b.glb', 'caper', .145, FRONT), loadModel('caper-c.glb', 'caper', .095, FRONT),
   ]);
-  Object.assign(piece, { base, fishA, fishB, tartar, lid: topBun(crust, cut), sambal: sambal(), onion: onion(), cheddar: cheese(), caper: new THREE.Group() });
+  // Let the onion settle on the sambal: read the sambal's height from above.
+  const grid = 72, tops = new Float32Array(grid * grid); sambal.updateMatrixWorld(true);
+  { let pm; sambal.traverse(o => { if (o.isMesh) pm = o; }); const a = pm.geometry.attributes.position, w = v3(); tops.fill(-9); for (let i = 0; i < a.count; i++) { w.fromBufferAttribute(a, i).applyMatrix4(pm.matrixWorld); const gx = Math.round((w.x + 1.1) / 2.2 * (grid - 1)), gz = Math.round((w.z + 1.1) / 2.2 * (grid - 1)); if (gx >= 0 && gz >= 0 && gx < grid && gz < grid) tops[gz * grid + gx] = Math.max(tops[gz * grid + gx], w.y); } }
+  const ground = (x, z) => { const h = Math.hypot(x, z); if (h > .93) { x *= .93 / h; z *= .93 / h; } const gx = Math.round((x + 1.1) / 2.2 * (grid - 1)), gz = Math.round((z + 1.1) / 2.2 * (grid - 1)); let m = -9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) m = Math.max(m, tops[(gz + i) * grid + gx + j] ?? -9); return m < -.05 ? .06 : m; };
+  Object.assign(piece, { base, fishA, fishB, tartar, lid, sambal, cheddar, onion: onion(ground), caper: new THREE.Group() });
   for (const k in POSE) {
     const o = piece[k]; o.userData.key = k;
     o.userData.home = { p: v3(...POSE[k].home[0]), q: euler(POSE[k].home[1]) };
@@ -112,7 +107,7 @@ async function build() {
   // Lid: local -y is the cut side; point it along LID.face. The cheddar lies on it, corner down.
   const q = new THREE.Quaternion().setFromUnitVectors(v3(0, -1, 0), v3(...LID.face).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), LID.spin * D));
   piece.lid.userData.home = { p: v3(...LID.at), q };
-  piece.cheddar.userData.home = { p: v3(...LID.at).add(v3(-.1, -.056, .06).applyQuaternion(q)), q: q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), 28 * D)) };
+  piece.cheddar.userData.home = { p: v3(...LID.at).add(v3(-.12, -.068, .06).applyQuaternion(q)), q: q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), 28 * D)) };
   pose(0); scene.updateMatrixWorld(true);
 
   // Drop each caper where it appears in the photo by looking through the photo's camera.
@@ -148,13 +143,14 @@ async function build() {
 
 // ---------- state
 const S = { k: 0, kTo: 0, focus: null, az: 0, azTo: 0, el: PHOTO.el, elTo: PHOTO.el, zoom: 1, zoomTo: 1, dist: PHOTO.dist, at: v3(...PHOTO.target), ox: 0, oy: 0 };
-let W = 1, H = 1, still = 0, move = null, T = 0, lastAz = 0, calmFor = 0, sway = 0;
+let W = 1, H = 1, still = 0, T = 0, calmFor = 0, sway = 0;
 const order = Object.keys(POSE);
 const part = (k, i) => smooth(clamp(k * 1.35 - .35 * (1 - i / (order.length - 1)))); // the top layers leave first
 function pose(k) {
   order.forEach((key, i) => {
     const o = piece[key], { home, apart } = o.userData, t = part(k, i);
     o.position.lerpVectors(home.p, apart.p, t); o.quaternion.slerpQuaternions(home.q, apart.q, t);
+    if (key === 'lid' || key === 'cheddar') o.position.z -= Math.sin(t * Math.PI) * .3; // swing clear of the fish on the way up
     for (const m of o.userData.mats || []) m.userData.u.uApart.value = t;
     if (key === 'caper') o.children.forEach(c => c.userData.h && c.position.lerpVectors(c.userData.h, c.userData.a, t));
   });
@@ -214,17 +210,16 @@ $('#whole').onclick = () => open(0); $('#broken').onclick = () => open(1); $('#b
 scrub.oninput = () => { S.focus = null; S.kTo = S.k = scrub.value / 1000; S.zoomTo = 1; if (!calm) S.elTo = lerp(PHOTO.el, 13, S.k); ui(); };
 addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (S.focus) back(); else if (framed) parent.postMessage('bagel:close', location.origin); });
 
-function poke(g, f = 1) { if (calm) return; g.pieces.forEach(p => move.kick(p, f)); still = Math.min(still, 40); }
-const pts = new Map(); let over = null, moved = 0, pinch = 0;
+const pts = new Map(); let moved = 0, pinch = 0;
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 1) moved = 0; pinch = 0; });
 canvas.addEventListener('pointermove', e => {
-  const p = pts.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { const g = pick(e); canvas.classList.toggle('hot', !!g); if (g !== over) { over = g; if (g) poke(g, .45); } } return; }
+  const p = pts.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { const g = pick(e); canvas.classList.toggle('hot', !!g); } return; }
   const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
   if (pts.size === 1) { S.azTo -= dx * .4; S.elTo = clamp(S.elTo + dy * .3, S.kTo > .3 ? -55 : 2, 85); }
   else { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) S.zoomTo = clamp(S.zoomTo * pinch / d, .35, 1.6); pinch = d; moved = 99; }
   still = 0;
 });
-const up = e => { const had = pts.delete(e.pointerId); pinch = 0; if (e.type === 'pointerup' && had && !pts.size && moved < 6) { const g = pick(e); if (S.kTo < .5) g && open(1); else if (g && !S.focus) focus(g); else if (g) poke(g); } };
+const up = e => { const had = pts.delete(e.pointerId); pinch = 0; if (e.type === 'pointerup' && had && !pts.size && moved < 6) { const g = pick(e); if (S.kTo < .5) g && open(1); else if (g && !S.focus) focus(g); } };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('wheel', e => { e.preventDefault(); S.zoomTo = clamp(S.zoomTo * Math.exp(e.deltaY * .0012), .35, 1.6); still = 0; }, { passive: false });
 const ray = new THREE.Raycaster();
@@ -256,19 +251,20 @@ function step(dt) {
     piece[k].visible = u.alpha > .01; for (const m of u.mats) { const t = u.alpha < 1; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = u.alpha; }
   }
   floor.visible = !S.focus && S.el > 0; floor.material.opacity = lerp(.7, .55, S.k);
-  // Left alone, the camera drifts slowly from side to side and the layers keep breathing.
+  // Left alone, the camera drifts slowly from side to side. The layers themselves hold still.
   T += dt; calmFor = busy ? 0 : calmFor + dt; const idle = lively(); sway += ((idle && calmFor > 1.6 ? 1 : 0) - sway) * (1 - Math.exp(-dt * (calmFor ? .7 : 5)));
-  const az = S.az + sway * (S.focus ? 16 : 8) * Math.sin(T * .42), turn = az - lastAz; lastAz = az;
-  if (calm) pose(S.k); else if (move.step(dt, i => part(S.k, i), turn, v3(Math.cos(az * D), 0, -Math.sin(az * D)), idle ? 1 : 0)) still = Math.min(still, 20);
+  const az = S.az + sway * (S.focus ? 16 : 8) * Math.sin(T * .42);
+  pose(S.k);
   place(cam, az, S.el, S.dist * S.zoom, S.at); cam.setViewOffset(W, H, S.ox * W, S.oy * H, W, H); cam.updateMatrixWorld();
   renderer.render(scene, cam); drawLabels();
 }
 
 addEventListener('resize', resize); resize();
 try {
-  await build(); const face = v3(...LID.face).normalize(); move = motion(piece, order, { at: v3(...LID.at).add(v3(.1, -.75, .1)), axis: v3(0, 1, 0).cross(face).normalize() }); if (!calm) move.set(.22); // arrives slightly apart, then settles
+  await build(); if (!calm) S.k = .22; // arrives slightly apart, then settles
   const f = frame(); S.dist = f.d; S.at.copy(f.at); S.ox = f.ox; S.oy = f.oy;
-  step(0); document.body.classList.add('ready'); requestAnimationFrame(tick);
+  if (/[?&]angles/.test(location.search)) (await import('./src/angles.js')).angles({ renderer, scene, cam, place, pose, piece, v3, floor });
+  else { step(0); document.body.classList.add('ready'); requestAnimationFrame(tick); }
 } catch (err) {
   console.error(err); $('#load').classList.add('fail'); $('#load').textContent = 'The bagel did not load. Refresh the page to try again.';
 }
