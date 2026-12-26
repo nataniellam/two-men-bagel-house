@@ -25,7 +25,9 @@ export function cutModel(THREE, model, boxes = CUTS) {
       const ids = idx ? [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]] : [t * 3, t * 3 + 1, t * 3 + 2];
       for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, ids[k]).applyMatrix4(o.matrixWorld);
       c.copy(v[0]).add(v[1]).add(v[2]).multiplyScalar(1 / 3);
-      if (B.some((b) => b.containsPoint(c))) { removed++; continue; }
+      // splinters of the old props that start inside the counter and poke through the new oak top
+      const splinter = c.y > 1.9 && c.y < 2.4 && Math.max(v[0].y, v[1].y, v[2].y) > 2.108 && c.x > -1.7 && c.x < 1.4 && c.z > -0.7 && c.z < 1.62;
+      if (splinter || B.some((b) => b.containsPoint(c))) { removed++; continue; }
       keep.push(...ids);
     }
     g.setIndex(keep);
@@ -43,12 +45,12 @@ const FLAVOURS = [
   { c: '#c27f3a', seeds: '#e9a43a' },   // cheddar & jalapeño
   { c: '#9b5e2c', seeds: '#3a2a20' },   // blueberry
 ];
-function bagelFactory(THREE, r) {
+export function bagelFactory(THREE, r, pbr) {
   const geo = new THREE.TorusGeometry(0.058, 0.03, 20, 40);
   // puff the torus so it reads as bread, not a ring
   { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setZ(i, z * (z > 0 ? 1.15 : 0.7)); } geo.computeVertexNormals(); }
   const seedGeo = new THREE.SphereGeometry(0.004, 6, 4); seedGeo.scale(1, 0.5, 1.8);
-  const crust = FLAVOURS.map((f) => new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.55 }));
+  const crust = FLAVOURS.map((f) => pbr ? pbr('crust', [6, 4], { color: new THREE.Color(f.c).multiplyScalar(1.35) }) : new THREE.MeshStandardMaterial({ color: f.c, roughness: 0.55 }));
   const seedMat = FLAVOURS.map((f) => f.seeds && new THREE.MeshStandardMaterial({ color: f.seeds, roughness: 0.6 }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   // returns a bagel lying flat (hole pointing up), sitting on y = 0
@@ -76,53 +78,38 @@ function bagelFactory(THREE, r) {
 }
 function loadImg(url, cb) { const i = new Image(); i.onload = () => cb(i); i.src = url; }
 
-function canvasTex(THREE, w, h, draw) {
+export function canvasTex(THREE, w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+export function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
-export function buildInterior(THREE, { boysUrl, wordUrl, counterOutline } = {}) {
+export function buildInterior(THREE, { boysUrl, wordUrl, counterOutline, kit } = {}) {
   const G = new THREE.Group();
   G.name = 'interior';
   const r = rng(5);
-  const bagel = bagelFactory(THREE, r);
+  const bagel = bagelFactory(THREE, r, kit.pbr);
   const add = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; G.add(m); return m; };
 
   /* materials */
   const M = {
-    steel: new THREE.MeshStandardMaterial({ color: '#c9ccd0', metalness: 1, roughness: 0.28 }),
-    brushed: new THREE.MeshStandardMaterial({ color: '#a9adb2', metalness: 0.9, roughness: 0.42 }),
-    black: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.45, metalness: 0.2 }),
-    matte: new THREE.MeshStandardMaterial({ color: '#1d1d1d', roughness: 0.8 }),
-    wood: new THREE.MeshStandardMaterial({ color: '#b98a5a', roughness: 0.62 }),
-    oak: new THREE.MeshStandardMaterial({ color: '#d2ab7c', roughness: 0.55 }),
-    white: new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.5 }),
+    steel: kit.pbr('brushed', 1.7, { color: '#e6e8ea', roughness: 0.8, envMapIntensity: 1.3, depth: 0.7 }),
+    brushed: kit.pbr('brushed', 1.3, { color: '#b8bdc2', envMapIntensity: 1.35, depth: 0.7 }),
+    black: kit.pbr('powder', 3.3, { bare: true, color: '#141414', roughness: 0.55 }),
+    matte: kit.pbr('powder', 3.3, { bare: true, color: '#1d1d1d', roughness: 0.9 }),
+    wood: kit.pbr('wood', 1 / 1.25, { color: '#e0c4a0' }),
+    oak: kit.pbr('wood', 1 / 1.25, { color: '#f6e8d2' }),
+    white: kit.pbr('powder', 3.3, { bare: true, color: '#f4f1ea', roughness: 0.6 }),
     rubber: new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.9 }),
     glass: new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.02, ior: 1.5, transparent: true }),
     screen: (map) => new THREE.MeshBasicMaterial({ map, toneMapped: false }),
   };
 
   /* ---------- walls: painted brick ---------- */
-  const brick = canvasTex(THREE, 1024, 1024, (g, w, h) => {
-    g.fillStyle = '#b9b6b0'; g.fillRect(0, 0, w, h);                // mortar
-    const bh = 32, bwid = 96, rr = rng(9);
-    for (let row = 0; row * bh < h; row++) {
-      for (let col = -1; col * bwid < w; col++) {
-        const x = col * bwid + (row % 2) * bwid / 2, y = row * bh;
-        const v = 200 + Math.floor(rr() * 26);
-        g.fillStyle = `rgb(${v},${v - 3},${v - 8})`;
-        g.fillRect(x + 3, y + 3, bwid - 6, bh - 6);
-        g.fillStyle = 'rgba(0,0,0,0.05)';
-        for (let k = 0; k < 6; k++) g.fillRect(x + 3 + rr() * (bwid - 10), y + 3 + rr() * (bh - 10), 3 + rr() * 5, 2);
-      }
-    }
-  });
-  brick.wrapS = brick.wrapT = THREE.RepeatWrapping;
-  const wallMat = (w, h) => { const t = brick.clone(); t.repeat.set(w / 1.1, h / 1.1); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }); };
+  const wallMat = (w, h) => { const m = kit.pbr('brick', [w / 0.44, h / 0.3], { color: '#f4f2ee' }); m.userData.metric = false; return m; };
   const yb = 0.67, yt = 3.99, wh = yt - yb;   // full height, so none of the old print shows above
   const backW = 1.15 + 1.76;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(backW, wh), wallMat(backW, wh));
@@ -134,26 +121,12 @@ export function buildInterior(THREE, { boysUrl, wordUrl, counterOutline } = {}) 
 
   /* ---------- fresh oak counter top, fitted to the traced outline ---------- */
   if (counterOutline && counterOutline.length > 2) {
-    const grain = canvasTex(THREE, 1024, 256, (g, w, h) => {
-      const rr = rng(21);
-      g.fillStyle = '#c89a68'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 140; i++) {
-        const y = rr() * h, a = 0.04 + rr() * 0.08;
-        g.strokeStyle = rr() > 0.5 ? `rgba(90,55,25,${a})` : `rgba(255,235,200,${a})`;
-        g.lineWidth = 1 + rr() * 2.5;
-        g.beginPath(); g.moveTo(0, y);
-        for (let x = 0; x <= w; x += 32) g.lineTo(x, y + Math.sin(x * 0.01 + i) * 3 + (rr() - 0.5) * 2);
-        g.stroke();
-      }
-    });
-    grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-    grain.repeat.set(0.6, 1.6);
     const shape = new THREE.Shape();
     counterOutline.forEach(([x, z], i) => (i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)));
     shape.closePath();
     const topGeo = new THREE.ShapeGeometry(shape, 24);
     topGeo.rotateX(-Math.PI / 2);
-    const top = new THREE.Mesh(topGeo, new THREE.MeshStandardMaterial({ map: grain, roughness: 0.48, metalness: 0 }));
+    const top = new THREE.Mesh(topGeo, M.oak);
     top.position.y = 2.107;
     top.receiveShadow = true;
     G.add(top);
@@ -413,8 +386,8 @@ export function buildInterior(THREE, { boysUrl, wordUrl, counterOutline } = {}) 
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setZ(i, p.getZ(i) * 0.82); p.setX(i, p.getX(i) * 0.97); }
     geo.computeVertexNormals();
-    const side = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.75 });
-    const front = new THREE.MeshStandardMaterial({ map: toteTex, roughness: 0.7 });
+    const side = kit.pbr('kraft', 2.5, { bare: true, color: '#141414', roughness: 0.85 });
+    const front = new THREE.MeshStandardMaterial({ map: toteTex, ...kit.relief('kraft', [0.8, 0.9], 0.8), roughness: 0.85 });
     const bag = new THREE.Mesh(geo, [side, side, side, side, front, side]);
     bag.position.y = bh2 / 2; set.add(bag);
     for (const sz of [-1, 1]) {
@@ -456,7 +429,7 @@ export function buildInterior(THREE, { boysUrl, wordUrl, counterOutline } = {}) 
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.26), M.wood); base.position.y = 0.025; basket.add(base);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.28), M.wood); lip.position.y = 0.035;
   basket.add(lip); lip.scale.set(1, 1, 1);
-  const inner = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.24), new THREE.MeshStandardMaterial({ color: '#8a6038', roughness: 0.7 })); inner.position.y = 0.045; basket.add(inner);
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.24), kit.pbr('wood', 1 / 1.25, { color: '#a87a4c' })); inner.position.y = 0.045; basket.add(inner);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.24), new THREE.MeshStandardMaterial({ color: '#efe4cf', roughness: 0.9 })); paper.rotation.x = -Math.PI / 2; paper.position.y = 0.081; basket.add(paper);
   for (let i = 0; i < 6; i++) {
     const b = bagel(i);

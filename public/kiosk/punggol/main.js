@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createMenuScreen, MENU } from './menu.js';
 import { cutModel, buildInterior } from './interior.js';
+import { pbrKit } from './pbr.js';
 
 /* ------------------------------------------------------------------ *
  * PLACEMENT — measured off the generated model (footprint 4 wide,
@@ -172,6 +173,7 @@ manager.onLoad = () => {
 
 const texLoader = new THREE.TextureLoader(manager);
 const loadTex = (url) => { const t = texLoader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const kit = pbrKit(THREE, texLoader);
 // individual posters cut from the photo of the real wall: [file index, width, height] in source pixels
 const POSTERS = [[82,132],[97,138],[104,141],[95,136],[106,139],[96,136],[89,129],[67,129],[87,143],[87,107],[94,137],[78,130],[96,130],[100,92],[88,130],null,[85,84],[94,83],[102,77],[106,77],[96,134],[90,90],[81,132],null,[84,126],[83,128],[98,136],[104,134],[92,124],[88,126],[90,135]]
   .map((wh, i) => wh && { tex: loadTex(`assets/posters/p${String(i).padStart(2, '0')}.jpg`), aspect: wh[0] / wh[1] })
@@ -221,7 +223,7 @@ const gltfLoader = new GLTFLoader(manager);
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 gltfLoader.load('assets/kiosk.glb', (gltf) => {
   model = gltf.scene;
-  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; kit.project(o.material, 'concrete', 1.6, { depth: 1, tint: 0.85 }); } });
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   model.scale.setScalar(P.modelWidth / Math.max(size.x, size.z));
@@ -384,7 +386,8 @@ function buildDressing() {
   const counterOutline = [...pts, [1.0, -0.72], [0.72, -0.72], [0.72, 1.22], [-1.74, 1.22]];
   world.add(buildGraffiti(), buildLightbox(), buildHoopCorner());
   cutModel(THREE, model);
-  world.add(buildInterior(THREE, { boysUrl: 'assets/bagel-boys.png', wordUrl: 'assets/wordmark.png', counterOutline }));
+  world.add(buildInterior(THREE, { boysUrl: 'assets/bagel-boys.png', wordUrl: 'assets/wordmark.png', counterOutline, kit }));
+  kit.fit(world);
 }
 
 /* ---------------- Signboard ---------------- */
@@ -397,7 +400,7 @@ function buildSignboard() {
   const group = new THREE.Group();
   const box = new THREE.Mesh(
     new THREE.BoxGeometry(len, h, S.depth),
-    new THREE.MeshStandardMaterial({ color: '#0d0d0d', roughness: 0.55, metalness: 0.1 })
+    kit.pbr('powder', 3.3, { bare: true, color: '#0d0d0d', roughness: 0.65 })
   );
   box.castShadow = box.receiveShadow = true;
   group.add(box);
@@ -435,7 +438,7 @@ function buildPosterWall() {
   const { y0, y1, out } = P.posters;
   const group = new THREE.Group();
   group.name = 'wall';
-  const r = rand(11);
+  const r = rand(11), r2 = rand(12);
   const ROWS = 3, rowH = (y1 - y0) / ROWS;
   let layer = 0, bag = [];
   const next = () => { if (!bag.length) bag = POSTERS.slice().sort(() => r() - 0.5); return bag.pop(); };
@@ -451,7 +454,7 @@ function buildPosterWall() {
       const tone = 0.93 + r() * 0.07;             // paper ages unevenly
       const m = new THREE.Mesh(
         bentPlane(path, s, Math.min(path.len + 0.02, s + w), yA, yB, out + (layer++ % 6) * 0.0012, 12, (r() - 0.5) * 0.045),
-        new THREE.MeshStandardMaterial({ map: p.tex, color: new THREE.Color(tone, tone, tone * 0.97), roughness: 0.72 })
+        new THREE.MeshStandardMaterial({ map: p.tex, color: new THREE.Color(tone, tone, tone * 0.97), ...kit.relief('paper', [w * 1.5, h * 1.5], 1, [r2(), r2()]) })
       );
       // crop the texture if the sheet was clipped by the counter edge
       const vis = (Math.min(path.len + 0.02, s + w) - s) / w;
@@ -465,7 +468,7 @@ function buildPosterWall() {
   // LONG LIVE TMBH strip (tile = two repeats of the phrase)
   const strip = new THREE.Mesh(
     bentPlane(path, -0.02, path.len + 0.02, P.strip.y0, P.strip.y1, out + 0.01, 64),
-    new THREE.MeshStandardMaterial({ map: stripTex, roughness: 0.5 })
+    new THREE.MeshStandardMaterial({ map: stripTex, ...kit.relief('paper', [path.len, 0.4], 0.7), roughness: 0.8 })
   );
   stripTex.repeat.set((path.len + 0.04) / ((P.strip.y1 - P.strip.y0) * 1780 / 152), 1);
   group.add(strip);
@@ -480,7 +483,7 @@ function buildGraffiti() {
   const z = hit ? hit.point.z - 0.006 : -1.83;
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(G.w, G.w * 840 / 810),
-    new THREE.MeshStandardMaterial({ map: graffitiTex, transparent: true, roughness: 0.9, alphaTest: 0.04, polygonOffset: true, polygonOffsetFactor: -4 })
+    new THREE.MeshStandardMaterial({ map: graffitiTex, transparent: true, alphaTest: 0.04, ...kit.relief('concrete', [G.w / 1.6, G.w * 840 / 810 / 1.6]), polygonOffset: true, polygonOffsetFactor: -4 })
   );
   m.position.set(G.x, G.y, z);
   m.rotation.y = Math.PI;      // face -z (outward)
@@ -519,7 +522,7 @@ function buildLightbox() {
   });
   const z = wallZ(B.x, B.y);
   const g = new THREE.Group();
-  const frame = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.4, metalness: 0.3 });
+  const frame = kit.pbr('powder', 3.3, { bare: true, color: '#111', roughness: 0.5 });
   const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.3 });
   const box = new THREE.Mesh(new THREE.BoxGeometry(B.w + 0.06, B.h + 0.06, d), frame);
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(B.w, B.h), face);
@@ -536,8 +539,8 @@ function buildHoopCorner() {
   const H = P.hoop, g = new THREE.Group();
   const wx = wallX(H.z, H.y);
   // local frame: +z points away from the wall (world −x), so build facing +z and rotate
-  const white = new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.5 });
-  const black = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.5 });
+  const white = kit.pbr('powder', 3.3, { bare: true, color: '#f2f2ee', roughness: 0.6 });
+  const black = kit.pbr('powder', 3.3, { bare: true, color: '#141414', roughness: 0.6 });
   const bw = 1.0, bh = 0.66;
   // clear acrylic backboard with a white frame and black corner caps
   const glass = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.015),
@@ -604,8 +607,8 @@ function buildHoopCorner() {
   slam.position.set(0, 1.78, 0.012); g.add(slam);
   // trash cabinet on the ground below: grey shell, dark counter with a chute, sign on the door
   const bin = new THREE.Group();
-  const shell = new THREE.MeshStandardMaterial({ color: '#5d5e60', roughness: 0.6 });
-  const top = new THREE.MeshStandardMaterial({ color: '#8b8c8e', roughness: 0.5 });
+  const shell = kit.pbr('powder', 3.3, { bare: true, color: '#5d5e60', roughness: 0.7 });
+  const top = kit.pbr('brushed', 1.3, { color: '#b8bdc2', envMapIntensity: 1.3, depth: 0.7 });
   const bwid = 0.72, bdep = 0.5, bht = 0.98;
   const body = new THREE.Mesh(new THREE.BoxGeometry(bwid, bht, bdep), shell); body.position.y = bht / 2; bin.add(body);
   const lid = new THREE.Mesh(new THREE.BoxGeometry(bwid + 0.03, 0.03, bdep + 0.03), top); lid.position.y = bht + 0.015; bin.add(lid);
@@ -759,4 +762,4 @@ controls.addEventListener('start', () => { touched = true; });
 if (!EMBED) document.querySelector('#panel-menu .cols').innerHTML = MENU.goat
   .map((it) => `<li><span>${it.name}</span><b>${it.price}</b></li>`).join('');
 
-window.__k = { get screen() { return screen; }, THREE, scene, camera, controls, world, P, V, flyTo, get model() { return model; } };
+window.__k = { get screen() { return screen; }, THREE, renderer, scene, camera, controls, world, P, V, flyTo, get model() { return model; } };

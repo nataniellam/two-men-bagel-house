@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MENU } from './menu.js';
 import { bagelFactory, canvasTex, rng } from './interior.js';
+import { pbrKit } from './pbr.js';
 import { drawBoard, BOARD, NOVENA } from './novena-menu.js';
 import { LETTERS, NEON, PICKUP } from './novena-data.js';
 
@@ -76,10 +77,11 @@ const A = 'assets/novena/';
 
 /* ---------------- Helpers ---------------- */
 const std = (o) => new THREE.MeshStandardMaterial(o);
+const { relief, pbr, fit: metricUVs, fromHeight } = pbrKit(THREE, texLoader);
 const put = (m, x, y, z, parent = world) => { m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 // box from its min/max corners, UVs in metres so textures keep one scale everywhere
 function slab(x0, x1, y0, y1, z0, z1, mat, parent = world) {
-  const w = x1 - x0, h = y1 - y0, d = z1 - z0, g = new THREE.BoxGeometry(w, h, d);
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0, g = new THREE.BoxGeometry(w, h, d); g.userData.metric = true;
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) + (x0 + x1) / 2, y = p.getY(i) + (y0 + y1) / 2, z = p.getZ(i) + (z0 + z1) / 2;
@@ -95,7 +97,7 @@ function sign(w, h, draw) {
   return t;
 }
 function decal(tex, w, h, x, y, z, ry = 0, extra = {}) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, roughness: 0.75, side: THREE.DoubleSide, ...extra }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, ...relief('paper', [w * 1.5, h * 1.5], 0.8, [x * 3.7 + z * 2.1, y * 2.3]), side: THREE.DoubleSide, ...extra }));
   m.rotation.y = ry; m.position.set(x, y, z); m.receiveShadow = true; world.add(m); return m;
 }
 // glass tube following a hand-drawn stroke
@@ -111,45 +113,19 @@ function tube(pts, r, mat, { closed = false, sharp = false } = {}) {
 }
 
 /* ---------------- Materials ---------------- */
-const concreteTex = canvasTex(THREE, 1024, 1024, (g, w, h) => {
-  const r = rng(77);
-  g.fillStyle = '#8c8984'; g.fillRect(0, 0, w, h);
-  const blot = (x, y, R, c) => { const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); };
-  for (let i = 0; i < 520; i++) {
-    const R = 14 + r() * 80, x = r() * w, y = r() * h, c = r() > 0.5 ? `rgba(255,252,244,${0.02 + r() * 0.035})` : `rgba(60,58,54,${0.02 + r() * 0.035})`;
-    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) if (x + ox > -R && x + ox < w + R && y + oy > -R && y + oy < h + R) blot(x + ox, y + oy, R, c);
-  }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(30,28,25,.09)'; const s = 1 + r() * 2; g.fillRect(r() * w, r() * h, s, s); }
-  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(45,42,38,${0.12 + r() * 0.2})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2.4, 0, 7); g.fill(); }
-});
-concreteTex.wrapS = concreteTex.wrapT = THREE.RepeatWrapping; concreteTex.repeat.set(0.42, 0.42);
-const brickTex = canvasTex(THREE, 512, 512, (g, w, h) => {
-  const r = rng(9); g.fillStyle = '#8f8c86'; g.fillRect(0, 0, w, h);
-  for (let row = 0; row < 8; row++) for (let c = -1; c < 4; c++) {
-    const v = 186 + Math.floor(r() * 34); g.fillStyle = `rgb(${v},${v - 3},${v - 9})`;
-    const x = c * 128 + (row % 2) * 64, y = row * 64; g.fillRect(x + 3, y + 3, 122, 58);
-    g.fillStyle = 'rgba(0,0,0,.06)'; for (let k = 0; k < 9; k++) g.fillRect(x + 6 + r() * 104, y + 6 + r() * 46, 4 + r() * 9, 2 + r() * 2);
-  }
-});
-brickTex.wrapS = brickTex.wrapT = THREE.RepeatWrapping; brickTex.repeat.set(1.35, 1.35);
-const tileTex = canvasTex(THREE, 512, 512, (g, w, h) => {   // black subway tile in the kitchen
-  const r = rng(4); g.fillStyle = '#0c0c0c'; g.fillRect(0, 0, w, h);
-  for (let row = 0; row < 8; row++) for (let c = -1; c < 4; c++) { const v = 24 + r() * 9; g.fillStyle = `rgb(${v},${v - 1},${v - 2})`; g.fillRect(c * 128 + (row % 2) * 64 + 2, row * 64 + 2, 124, 60); }
-});
-tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping; tileTex.repeat.set(1.7, 1.7);
 const M = {
-  concrete: std({ map: concreteTex, roughness: 0.93 }),
-  brick: std({ map: brickTex, roughness: 0.9 }),
-  tile: std({ map: tileTex, roughness: 0.32 }),
-  black: std({ color: '#141414', roughness: 0.5, metalness: 0.15 }),
-  matte: std({ color: '#131211', roughness: 0.85 }),
-  rib: std({ color: '#2c2c2c', roughness: 0.55, metalness: 0.25 }),
-  steel: std({ color: '#c9ccd0', metalness: 1, roughness: 0.28 }),
-  brushed: std({ color: '#b2b6ba', metalness: 0.92, roughness: 0.38 }),
-  edge: std({ color: '#d9dcdc', metalness: 0.95, roughness: 0.25 }),
-  white: std({ color: '#f4f1ea', roughness: 0.55 }),
-  kraft: std({ color: '#b98d5c', roughness: 0.85 }),
-  olive: std({ color: '#39431f', roughness: 0.6 }),
+  concrete: pbr('concrete', 1 / 1.6, { color: '#f9f8f6' }),
+  brick: pbr('brick', 1.35),
+  tile: pbr('subway', 1.7),
+  black: pbr('powder', 3.3, { bare: true, color: '#141414', roughness: 0.6 }),
+  matte: pbr('powder', 3.3, { bare: true, color: '#131211', roughness: 0.95 }),
+  rib: pbr('powder', 3.3, { bare: true, color: '#2c2c2c', roughness: 0.62 }),
+  steel: pbr('brushed', 1.7, { color: '#e6e8ea', roughness: 0.8, envMapIntensity: 1.3, depth: 0.7 }),
+  brushed: pbr('brushed', 1.3, { color: '#bfc5c9', envMapIntensity: 1.35, depth: 0.7 }),
+  edge: pbr('brushed', [4, 1.7], { color: '#e9ecec', roughness: 0.75, envMapIntensity: 1.2, depth: 0.5 }),
+  white: pbr('powder', 3.3, { bare: true, color: '#f4f1ea', roughness: 0.65 }),
+  kraft: pbr('kraft', 2.5, { color: '#f0e2cf' }),
+  olive: pbr('powder', 3.3, { bare: true, color: '#39431f', roughness: 0.7 }),
   glass: new THREE.MeshPhysicalMaterial({ color: '#cfe9e4', roughness: 0.03, metalness: 0, transparent: true, opacity: 0.13, envMapIntensity: 2.4, clearcoat: 1, clearcoatRoughness: 0.02, side: THREE.DoubleSide, depthWrite: false }),
   glassEdge: std({ color: '#9fb5b0', metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.7 }),
   bay: new THREE.MeshPhysicalMaterial({ color: '#5f857e', roughness: 0.05, transparent: true, opacity: 0.24, envMapIntensity: 1.4, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, depthWrite: false }),
@@ -179,7 +155,7 @@ function buildShell() {
   slab(p.x0, x1 + 0.06, D.slab, D.roof, z0 - 0.06, z1 + 0.06, M.concrete);
   slab(x0, x1, D.fascia + 0.02, D.slab, z0, z1, M.matte);
   // interior: dark floor + tiled inner walls
-  slab(x0 + t, x1 - 0.05, base, base + 0.02, z0 + t, z1 - 0.05, std({ color: '#3a3835', roughness: 0.8 }));
+  slab(x0 + t, x1 - 0.05, base, base + 0.02, z0 + t, z1 - 0.05, pbr('concrete', 1 / 1.6, { color: '#66625e', roughness: 0.6 }));
   slab(x0 + t, x0 + t + 0.01, base, D.fascia, z0 + t, D.pillarZ, M.tile);
   slab(x0 + t, D.pillarX, base, D.fascia, D.pillarZ - 0.14, D.pillarZ - 0.1, M.matte);   // closes the pillar bay off from the kitchen
   slab(x0 + t, brickX, base, D.fascia, z0 + t, z0 + t + 0.01, M.tile);
@@ -192,9 +168,9 @@ function buildFascia() {
     const n = Math.round(len / pitch), step = len / n, prof = [];
     for (let i = 0; i < n; i++) prof.push([i * step, 0], [(i + 0.36) * step, 0], [(i + 0.5) * step, d], [(i + 0.86) * step, d]);
     prof.push([len, 0]);
-    const pos = [];
-    for (let i = 1; i < prof.length; i++) { const [a, da] = prof[i - 1], [b, db] = prof[i]; pos.push(a, y0, da, b, y0, db, b, y1, db, a, y0, da, b, y1, db, a, y1, da); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const pos = [], uv = [];
+    for (let i = 1; i < prof.length; i++) { const [a, da] = prof[i - 1], [b, db] = prof[i]; pos.push(a, y0, da, b, y0, db, b, y1, db, a, y0, da, b, y1, db, a, y1, da); uv.push(a, y0, b, y0, b, y1, a, y0, b, y1, a, y1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     return new THREE.Mesh(g, M.rib);
   };
   const { x0, x1, z0, z1 } = D, W = x1 - x0, L = z1 - z0, o = 0.012;
@@ -234,7 +210,7 @@ function buildPillar() {
     c.fillStyle = q; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${k() > 0.5 ? '255,255,255' : '0,0,0'},.05)`; c.fillRect(0, k() * h, w, 1); }
   });
-  const skin = std({ map: sheen, metalness: 0.35, roughness: 0.42 });
+  const skin = std({ map: sheen, ...relief('brushed', [2, 3], 0.6), metalness: 0.45, roughness: 1 });
   { const c = put(cyl(r, r, y1 - y0, skin, 72), cx, (y0 + y1) / 2, cz); c.rotation.y = -1.05; }   // bright band toward the front
   // riveted sheet seams
   for (const y of [1.15, 1.75, 2.35, 2.95]) { const m = new THREE.Mesh(new THREE.TorusGeometry(r + 0.0005, 0.0025, 6, 72), M.matte); m.rotation.x = Math.PI / 2; put(m, cx, y, cz); }
@@ -286,7 +262,7 @@ function buildPillar() {
 
 /* ---------------- Rooftop letters ---------------- */
 function buildLetters() {
-  const L = D.letters, mat = std({ color: '#151515', roughness: 0.62 });
+  const L = D.letters, mat = pbr('powder', 3.3, { bare: true, color: '#151515', roughness: 0.7 });
   const g = new THREE.Group();
   for (const s of LETTERS) {
     const path = (pts) => pts.map(([x, y]) => new THREE.Vector2(x * L.w, y * L.w));
@@ -375,7 +351,7 @@ function buildGraffiti() {
     for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(0,0,0,${0.2 + r() * 0.45})`; g.fillRect(r() * w, r() * h, 10 + r() * 60, 1 + r() * 1.6); }
     g.globalCompositeOperation = 'source-over';
   });
-  decal(tex, 1.8, 0.9, D.x0 - 0.004, 2.15, -0.3, -Math.PI / 2, { transparent: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.9 });
+  decal(tex, 1.8, 0.9, D.x0 - 0.004, 2.15, -0.3, -Math.PI / 2, { transparent: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -4, ...relief('concrete', [1.8 / 1.6, 0.9 / 1.6]), roughness: 0.9 });
 }
 
 /* ---------------- Kitchen ---------------- */
@@ -391,7 +367,7 @@ function toteTexture() {
   return t;
 }
 function buildKitchen() {
-  const r = rng(12), bagel = bagelFactory(THREE, r), G = new THREE.Group(); world.add(G);
+  const r = rng(12), bagel = bagelFactory(THREE, r, pbr), G = new THREE.Group(); world.add(G);
   const on = (m, x, y, z) => put(m, x, y, z, G);
   const S = (...a) => slab(...a, G);
   const floor = D.plinth.h + 0.02, zW = D.z0 + 0.13, xL = D.x0 + 0.13;
@@ -478,6 +454,7 @@ function buildKitchen() {
 /* ---------------- Assemble ---------------- */
 function addHotspot(obj, key, label) { obj.userData.hot = { key, label }; hotspots.push(obj); }
 buildShell(); buildFascia(); buildGlass(); buildPillar(); buildLetters(); buildFront(); buildGlassPosters(); buildGraffiti(); buildKitchen();
+metricUVs(world);
 { // the neon pillar opens the "about" panel
   const h = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 2.8), new THREE.MeshBasicMaterial({ visible: false }));
   h.position.set((D.x0 + D.pillarX) / 2, 2, D.z1 + 0.05); world.add(h); addHotspot(h, 'about', 'Two Men Bagel House');
