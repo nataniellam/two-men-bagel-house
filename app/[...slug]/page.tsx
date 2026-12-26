@@ -1,24 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { outlets } from "@/lib/content";
 
-// Stub pages so the prototype's navigation resolves. Each template is built in a later phase.
+// Stub pages so the prototype's navigation resolves. Outlets have their own pages in app/outlets/<slug>. Each template is built in a later phase.
 const pages: Record<string, { title: string; description: string; phase: string }> = {
   "events-catering": { title: "Events & Catering", description: "Bagels for personal and corporate events from Two Men Bagel House.", phase: "phase 4" },
   community: { title: "Community", description: "Membership, news and events from Two Men Bagel House.", phase: "phase 4" },
   "join-us": { title: "Join Us", description: "Work at Two Men Bagel House.", phase: "phase 5" },
-  ...Object.fromEntries(
-    // Punggol, Novena, Joo Chiat and Tanjong Pagar have their own pages (app/outlets/<slug>) with a 3D model
-    outlets.filter((o) => !["punggol", "novena", "joo-chiat", "tanjong-pagar"].includes(o.slug)).map((o) => [
-      `outlets/${o.slug}`,
-      {
-        title: o.name,
-        description: `Two Men Bagel House ${o.name}: menu, hours and location.`,
-        phase: "phase 3",
-      },
-    ]),
-  ),
 };
 
 type Props = { params: Promise<{ slug: string[] }> };
