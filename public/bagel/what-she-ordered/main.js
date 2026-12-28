@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { onion, seeded } from './parts.js';
-import { food, anchor } from './food.js';
+import { food, anchor, tint } from './food.js';
 
 const rnd = seeded(7);
 
@@ -14,7 +14,7 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min
 
 // Listed from the top of the stack down. `side` is where the label sits.
 const INGREDIENTS = [
-  { key: 'lid', name: 'Bagel top', side: 1, pieces: ['lid'], text: 'Shiny golden crust outside, toasted on the cut side until the edges char.' },
+  { key: 'lid', name: 'Bagel top', side: 1, pieces: ['lid'], text: 'Shiny golden crust outside, a hole through the middle, toasted on the cut side until the edges char.' },
   { key: 'cheddar', name: 'Cheddar', side: -1, pieces: ['cheddar'], text: 'One thick slice, melted onto the toasted side of the bagel top.' },
   { key: 'caper', name: 'Fried caper', side: 1, pieces: ['caper'], text: 'Fried until the buds open up. Salty and crisp, scattered over the sauce.' },
   { key: 'tartar', name: 'Tartar sauce', side: -1, pieces: ['tartar'], text: 'A thick, cool spoonful flecked with herbs, right on top of the fish.' },
@@ -24,27 +24,28 @@ const INGREDIENTS = [
   { key: 'base', name: 'Bagel base', side: -1, pieces: ['base'], text: 'The bottom half, soft and pale at the sides with a toasted top.' },
 ];
 
-// Where each piece sits in the photo (home) and in the breakdown (apart): position, then rotation in degrees (XYZ).
+// Where each piece sits in the whole bagel (home: position, quaternion) and in the breakdown (apart: position, degrees).
+// Home comes from src/v7/place.py, which measures it off the nine-view guide.
 const POSE = {
-  base:    { home: [[0, 0, 0], [0, 0, 0]],            apart: [[0, 0, 0], [0, 0, 0]] },
-  sambal:  { home: [[0, .47, 0], [0, 0, 0]],          apart: [[0, 1.2, 0], [0, 0, 0]] },
-  onion:   { home: [[0, .47, 0], [0, 0, 0]],        apart: [[0, 1.75, 0], [0, 0, 0]] },
-  fishB:   { home: [[-.13, .56, .12], [0, 0, 1]],      apart: [[0, 2.14, 0], [0, 0, 0]] },
-  fishA:   { home: [[-.14, .98, .16], [2, 0, -8]],    apart: [[0, 3.04, 0], [0, 0, 0]] },
-  tartar:  { home: [[-.09, 1.35, .13], [0, 0, -9]],   apart: [[0, 3.88, 0], [0, 0, 0]] },
-  caper:   { home: [[0, 0, 0], [0, 0, 0]],            apart: [[0, 4.62, 0], [0, 0, 0]] },
-  cheddar: { home: [[.62, 1.22, -.5], [0, 0, 0]],     apart: [[0, 5.22, 0], [14, 0, 0]] },
-  lid:     { home: [[.62, 1.22, -.5], [0, 0, 0]],     apart: [[0, 5.72, 0], [0, 0, 0]] },
+  base:    { home: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]], apart: [[0, 0, 0], [0, 0, 0]] },
+  sambal:  { home: [[0.0, 0.42, 0.0], [0.0, 0.0, 0.0, 1.0]], apart: [[0, 1.05, 0], [0, 0, 0]] },
+  onion:   { home: [[0, 0.42, 0], [0, 0, 0, 1]], apart: [[0, 1.62, 0], [0, 0, 0]] },
+  fishB:   { home: [[-0.1566, 0.4192, 0.14], [0.0, 0.0, 0.0, 1.0]], apart: [[0, 1.95, 0], [0, 0, 0]] },
+  fishA:   { home: [[-0.227, 0.8621, 0.2226], [0.0, 0.0, 0.0, 1.0]], apart: [[0, 2.95, 0], [0, 0, 0]] },
+  tartar:  { home: [[-0.1086, 1.1708, 0.0799], [0.0, 0.0, 0.0, 1.0]], apart: [[0, 3.95, 0], [0, 0, 0]] },
+  caper:   { home: [[0, 0, 0], [0, 0, 0, 1]], apart: [[0, 4.86, 0], [0, 0, 0]] },
+  cheddar: { home: [[0.391, 1.0249, -0.4269], [-0.4033, 0.0, -0.28629, 0.86913]], apart: [[0, 5.3, 0], [14, 0, 0]] },
+  lid:     { home: [[0.4418, 1.0931, -0.4814], [-0.4033, 0.0, -0.28629, 0.86913]], apart: [[0, 6.0, 0], [30, 0, 0]] },
 };
-// The open lid: its cut side faces this way (towards the camera, a little left and down).
-const LID = { at: [.66, 1.27, -.5], face: [-.52, -.5, .68], spin: 0 };
-const CAPERS_PX = [[304, 208], [330, 220], [367, 210], [392, 208], [427, 215], [477, 203], [477, 236], [362, 258], [465, 300], [505, 331], [252, 289], [238, 268], [372, 230], [411, 222], [545, 312], [566, 314]];
-const CAPER_KIND = [0, 1, 1, 0, 1, 2, 0, 0, 1, 1, 0, 1, 1, 2, 1, 1];
-const PHOTO = { target: [.11, .93, 0], dist: 7.8, el: 11, fov: 24, size: 864 };
+// Each caper: x, y, z of its middle, then its size.
+const CAPERS = [[-0.693, 1.498, -0.071, 0.139], [-0.534, 1.772, -0.163, 0.154], [-0.449, 1.701, -0.312, 0.125], [-0.446, 1.811, 0.064, 0.132], [-0.271, 1.793, -0.108, 0.132], [-0.188, 1.729, 0.324, 0.125], [-0.337, 1.751, 0.306, 0.139], [-0.094, 1.77, -0.222, 0.147], [0.056, 1.759, 0.071, 0.183], [-0.147, 1.82, 0.133, 0.213], [-0.182, 1.609, 0.493, 0.169], [0.074, 1.778, 0.304, 0.161], [0.328, 1.254, -0.182, 0.125], [0.259, 1.703, 0.363, 0.161], [0.343, 1.32, 0.836, 0.169], [0.21, 1.432, 0.659, 0.176], [0.623, 1.362, -0.026, 0.161]];
+const CAPER_KIND = [0, 1, 1, 0, 1, 2, 0, 0, 1, 1, 0, 1, 1, 2, 1, 1, 0];
+const PHOTO = { target: [.04, 1.0, 0], dist: 7.8, el: 6, fov: 24, size: 864 };
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setClearColor(getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() || '#fff', 1); /* solid, so the clear juice has something to stain */
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .94;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(PHOTO.fov, 1, .1, 100);
 // A photo studio: one big soft light up left, a weaker one right, a low glow in front, and a bright table.
@@ -56,7 +57,7 @@ function studio() {
   return new THREE.PMREMGenerator(renderer).fromScene(st, .02).texture;
 }
 scene.environment = studio(); scene.environmentIntensity = .95;
-const sun = new THREE.DirectionalLight('#fff1de', 1.7); sun.position.set(-4.5, 7.5, 5); sun.castShadow = true;
+const sun = new THREE.DirectionalLight('#fff4e6', 1.6); sun.position.set(-4.5, 7.5, 5); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -.0006; sun.shadow.normalBias = .025;
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -5, near: 1, far: 18 });
 sun.target.position.set(0, 1.5, 0); scene.add(sun, sun.target);
@@ -82,46 +83,43 @@ async function loadModel(f, kind, width, turn = [0, 0, 0], squash = [1, 1, 1]) {
 const piece = {}, euler = r => new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(a => a * D)));
 const v3 = (...a) => new THREE.Vector3(...a);
 
-const FRONT = [0, -90, 0]; // Tripo models face +x
+const BUD = [.105, .145, .095], FRONT = [0, -90, 0]; // Tripo models face +x
 
+// The website copy carries a packed shade.bin (src/v7/shrink.mjs), four bytes per point with the last two empty.
+async function unpackShade(b, n) {
+  await MeshoptDecoder.ready; const u = new Uint8Array(n * 4), o = new Uint8Array(n * 2);
+  try { MeshoptDecoder.decodeVertexBuffer(u, n, 4, b); } catch { return null; }
+  for (let i = 0; i < n; i++) { o[i * 2] = u[i * 4]; o[i * 2 + 1] = u[i * 4 + 1]; } return o;
+}
 async function build() {
   const paint = async (f, kind, extra) => { // already sized and placed by src/surface; only needs its food material
     const s = (await gltf.loadAsync(`assets/${f}.glb`)).scene, g = new THREE.Group(); g.add(s);
     s.traverse(m => { if (m.isMesh) { m.material.map.anisotropy = m.material.roughnessMap.anisotropy = 8; m.material = food(kind, m.material, extra); } }); return g;
   };
+  const layers = async f => { // each mesh is named after its own material; colours are stored in the shape
+    const g = new THREE.Group(); g.add((await gltf.loadAsync(`assets/${f}.glb`)).scene); g.traverse(m => { if (m.isMesh) { const kind = m.material.name; m.name = kind; m.material = food(kind, { vertexColors: true }, kind === 'bits' ? { clearcoat: .8, clearcoatRoughness: .1 } : {}); if (kind === 'gel') m.renderOrder = 2; } }); return g;
+  };
   const [base, fishA, fishB, tartar, lid, sambal, cheddar, ...buds] = await Promise.all([
-    paint('base', 'bread'), paint('fishA', 'batter', { clearcoat: .22, clearcoatRoughness: .34 }), paint('fishB', 'batter', { clearcoat: .22, clearcoatRoughness: .34 }), paint('tartar', 'sauce', { clearcoat: .35, clearcoatRoughness: .25 }), paint('lid', 'crust', { clearcoat: .22, clearcoatRoughness: .35 }), paint('sambal', 'pulp', { clearcoat: .9, clearcoatRoughness: .12, side: THREE.DoubleSide }), paint('cheddar', 'cheese', { clearcoat: .3, clearcoatRoughness: .3 }),
-    loadModel('caper-a.glb', 'caper', .105, FRONT), loadModel('caper-b.glb', 'caper', .145, FRONT), loadModel('caper-c.glb', 'caper', .095, FRONT),
+    paint('base', 'bread'), paint('fishA', 'batter', { clearcoat: .35, clearcoatRoughness: .3 }), paint('fishB', 'batter', { clearcoat: .35, clearcoatRoughness: .3 }), paint('tartar', 'sauce', { clearcoat: .35, clearcoatRoughness: .25 }), paint('lid', 'crust', { clearcoat: .4, clearcoatRoughness: .3 }), layers('sambal'), paint('cheddar', 'cheese', { clearcoat: .3, clearcoatRoughness: .3 }),
+    loadModel('caper-a.glb', 'caper', BUD[0], FRONT), loadModel('caper-b.glb', 'caper', BUD[1], FRONT), loadModel('caper-c.glb', 'caper', BUD[2], FRONT),
   ]);
   // Let the onion settle on the sambal: read the sambal's height from above.
   const grid = 72, tops = new Float32Array(grid * grid); sambal.updateMatrixWorld(true);
-  { let pm; sambal.traverse(o => { if (o.isMesh) pm = o; }); const a = pm.geometry.attributes.position, w = v3(); tops.fill(-9); for (let i = 0; i < a.count; i++) { w.fromBufferAttribute(a, i).applyMatrix4(pm.matrixWorld); const gx = Math.round((w.x + 1.1) / 2.2 * (grid - 1)), gz = Math.round((w.z + 1.1) / 2.2 * (grid - 1)); if (gx >= 0 && gz >= 0 && gx < grid && gz < grid) tops[gz * grid + gx] = Math.max(tops[gz * grid + gx], w.y); } }
+  { let pm; sambal.traverse(o => { if (o.name === 'core') pm = o; }); const a = pm.geometry.attributes.position, w = v3(); tops.fill(-9); for (let i = 0; i < a.count; i++) { w.fromBufferAttribute(a, i).applyMatrix4(pm.matrixWorld); const gx = Math.round((w.x + 1.1) / 2.2 * (grid - 1)), gz = Math.round((w.z + 1.1) / 2.2 * (grid - 1)); if (gx >= 0 && gz >= 0 && gx < grid && gz < grid) tops[gz * grid + gx] = Math.max(tops[gz * grid + gx], w.y + .035); } }
   const ground = (x, z) => { const h = Math.hypot(x, z); if (h > .93) { x *= .93 / h; z *= .93 / h; } const gx = Math.round((x + 1.1) / 2.2 * (grid - 1)), gz = Math.round((z + 1.1) / 2.2 * (grid - 1)); let m = -9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) m = Math.max(m, tops[(gz + i) * grid + gx + j] ?? -9); return m < -.05 ? .06 : m; };
   Object.assign(piece, { base, fishA, fishB, tartar, lid, sambal, cheddar, onion: onion(ground), caper: new THREE.Group() });
   for (const k in POSE) {
     const o = piece[k]; o.userData.key = k;
-    o.userData.home = { p: v3(...POSE[k].home[0]), q: euler(POSE[k].home[1]) };
+    o.userData.home = { p: v3(...POSE[k].home[0]), q: new THREE.Quaternion(...POSE[k].home[1]) };
     o.userData.apart = { p: v3(...POSE[k].apart[0]), q: euler(POSE[k].apart[1]) };
     scene.add(o);
   }
-  // Lid: local -y is the cut side; point it along LID.face. The cheddar lies on it, corner down.
-  const q = new THREE.Quaternion().setFromUnitVectors(v3(0, -1, 0), v3(...LID.face).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), LID.spin * D));
-  piece.lid.userData.home = { p: v3(...LID.at), q };
-  piece.cheddar.userData.home = { p: v3(...LID.at).add(v3(-.12, -.068, .06).applyQuaternion(q)), q: q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), 28 * D)) };
   pose(0); scene.updateMatrixWorld(true);
 
-  // Drop each caper where it appears in the photo by looking through the photo's camera.
-  const pc = new THREE.PerspectiveCamera(PHOTO.fov, 1, .1, 100); place(pc, 0, PHOTO.el, PHOTO.dist, v3(...PHOTO.target)); pc.updateMatrixWorld();
-  const ray = new THREE.Raycaster(), on = [piece.tartar, piece.fishA, piece.fishB, piece.lid, piece.cheddar];
-  const centre = v3(); let n = 0; const spots = [];
-  for (const [x, y] of CAPERS_PX) {
-    let hit; for (let dy = 0; dy < 90 && !hit; dy += 6) { ray.setFromCamera(new THREE.Vector2(x / 432 - 1, 1 - (y + dy) / 432), pc); hit = ray.intersectObjects([piece.tartar, piece.fishA, piece.fishB], true)[0]; }
-    if (hit) { spots.push(hit.point); centre.add(hit.point); n++; }
-  }
-  centre.divideScalar(n || 1); piece.caper.userData.home.p.copy(centre);
+  const spots = CAPERS.map(c => v3(...c)), centre = spots.reduce((s, p) => s.add(p), v3()).divideScalar(spots.length); piece.caper.userData.home.p.copy(centre);
   spots.forEach((s, i) => { // mostly closed buds, some split open, one or two on a stalk
-    const kind = CAPER_KIND[i % CAPER_KIND.length], c = buds[kind].clone(), tip = kind === 2 ? .5 : .9; c.position.copy(s).sub(centre); c.position.y -= .02;
-    c.rotation.set((rnd() - .5) * tip, rnd() * 6.3, (rnd() - .5) * tip); const z = .85 + rnd() * .35; c.scale.set(z * (.85 + rnd() * .25), z * (.8 + rnd() * .3), z * (.85 + rnd() * .25)); // dried unevenly
+    const kind = CAPER_KIND[i], c = buds[kind].clone(), tip = kind === 2 ? .5 : .9, z = CAPERS[i][3] / BUD[kind] * .92; c.position.copy(s).sub(centre); c.position.y -= CAPERS[i][3] * .5;
+    c.rotation.set((rnd() - .5) * tip, rnd() * 6.3, (rnd() - .5) * tip); c.scale.set(z * (.92 + rnd() * .16), z * (.9 + rnd() * .16), z * (.92 + rnd() * .16)); // dried unevenly
     piece.caper.add(c);
   });
   // In the breakdown the capers spread into a flat scatter.
@@ -130,14 +128,18 @@ async function build() {
   const meshes = [];
   for (const k in piece) {
     const seen = new Map(); piece[k].userData.mats = []; anchor(piece[k]);
-    piece[k].traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; meshes.push(m); if (!seen.has(m.material)) { seen.set(m.material, 1); piece[k].userData.mats.push(m.material); } });
+    piece[k].traverse(m => { if (!m.isMesh) return; m.castShadow = !m.material.userData.clear; m.receiveShadow = true; meshes.push(m); if (!seen.has(m.material)) { seen.set(m.material, 1); piece[k].userData.mats.push(m.material); } });
     piece[k].userData.alpha = 1;
   }
   // Baked shade: two bytes per vertex, whole bagel then piece on its own. Copies need their own geometry to carry it.
   const count = {}; for (const m of meshes) { if (count[m.geometry.uuid]) m.geometry = m.geometry.clone(); count[m.geometry.uuid] = 1; }
   const total = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0); let bytes = null, o = 0;
-  if (location.search !== '?bake') { const res = await fetch('assets/shade.bin'); bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null; if (bytes?.length !== total * 2) { console.warn('shade.bin does not match the pieces; open /?bake'); bytes = null; } }
+  if (location.search !== '?bake') { const res = await fetch('assets/shade.bin'); bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null; if (bytes && bytes.length < total * 2) bytes = await unpackShade(bytes, total); if (bytes?.length !== total * 2) { console.warn('shade.bin does not match the pieces; open /?bake'); bytes = null; } }
+  if (bytes) { /* light also reaches the base through the wet sambal on it */
+    let i = 0; for (const m of meshes) { const c = m.geometry.attributes.position.count; let q = m; while (q && q !== piece.base) q = q.parent; if (q) for (let j = i; j < i + c * 2; j += 2) bytes[j] = Math.min(255, 80 + bytes[j] * .686); i += c * 2; } }
   for (const m of meshes) { const c = m.geometry.attributes.position.count; m.geometry.setAttribute('shade', new THREE.BufferAttribute(bytes ? bytes.slice(o, o + c * 2) : new Uint8Array(c * 2).fill(255), 2, true)); o += c * 2; }
+  sambal.traverse(m => { if (m.name !== 'gel') return; const t = new THREE.Mesh(m.geometry, tint()); t.renderOrder = 1; sambal.userData.tint = [t, m]; sambal.userData.mats.push(t.material); });
+  { const [t, m] = sambal.userData.tint; m.add(t); anchor(sambal); }
   if (location.search === '?bake') document.title = JSON.stringify(await (await import('./src/bake.js')).bake({ THREE, scene, piece, pose, meshes, floorY: FLOOR }));
 }
 
@@ -167,8 +169,8 @@ function frame() { // where the camera wants to be
     return { at: c, d: fit(2.5, h, ph ? W : W * .6, ph ? H * .5 : H * .8), ox: ph ? 0 : .13, oy: ph ? .1 : 0 };
   }
   const t = smooth(clamp(S.k)), ph = phone();
-  const a = fit(2.95, 2.45, ph ? W * .96 : W * .55, ph ? H * .6 : H * .72), b = fit(ph ? 4 : 5.6, 6.85, W, ph ? H * .7 : H * .8);
-  return { at: v3(lerp(.11, 0, t), lerp(.93, 2.96, t), 0), d: lerp(a, b, t), ox: 0, oy: lerp(.01, ph ? -.005 : .035, t) };
+  const a = fit(2.95, 2.45, ph ? W * .96 : W * .55, ph ? H * .6 : H * .72), b = fit(ph ? 4 : 5.6, 7.3, W, ph ? H * .7 : H * .8);
+  return { at: v3(lerp(PHOTO.target[0], 0, t), lerp(PHOTO.target[1], 3.08, t), 0), d: lerp(a, b, t), ox: 0, oy: lerp(.01, ph ? -.005 : .035, t) };
 }
 function resize() { W = innerWidth; H = $('#stage').clientHeight; renderer.setSize(W, H, false); cam.aspect = W / H; still = 0; }
 
@@ -248,7 +250,7 @@ function step(dt) {
   S.dist += (f.d - S.dist) * e; S.at.lerp(f.at, e); S.ox += (f.ox - S.ox) * e; S.oy += (f.oy - S.oy) * e;
   for (const k in piece) {
     const u = piece[k].userData, to = !S.focus || S.focus.pieces.includes(k) ? 1 : 0; u.alpha = Math.abs(to - u.alpha) < .01 ? to : lerp(u.alpha, to, calm ? 1 : 1 - Math.exp(-dt * 10));
-    piece[k].visible = u.alpha > .01; for (const m of u.mats) { const t = u.alpha < 1; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = u.alpha; }
+    piece[k].visible = u.alpha > .01; for (const m of u.mats) { const t = u.alpha < 1 || !!m.userData.clear; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = u.alpha; }
   }
   floor.visible = !S.focus && S.el > 0; floor.material.opacity = lerp(.7, .55, S.k);
   // Left alone, the camera drifts slowly from side to side. The layers themselves hold still.
